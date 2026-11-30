@@ -1,0 +1,1187 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/argon_background">
+
+    <!-- Top Header -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_argon_gradient"
+        android:orientation="vertical"
+        android:padding="20dp"
+        android:elevation="6dp">
+
+        <TextView
+            android:id="@+id/tvAppTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Control de gastos"
+            android:textColor="#FFFFFF"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.03" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Finanzas • Categorías • Billetera • Respaldo"
+            android:textColor="#DDE5F5"
+            android:textSize="12sp"
+            android:layout_marginTop="2dp" />
+
+        <!-- Navigation Tabs Bar -->
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/tabDashboard"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:text="Inicio"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:textColor="#FFFFFF"
+                    android:background="@drawable/bg_button_primary"
+                    android:paddingLeft="14dp"
+                    android:paddingRight="14dp"
+                    android:layout_marginRight="8dp" />
+
+                <Button
+                    android:id="@+id/tabHistory"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:text="Historial"
+                    android:textSize="12sp"
+                    android:textColor="#5E72E4"
+                    android:background="@drawable/bg_card"
+                    android:paddingLeft="14dp"
+                    android:paddingRight="14dp"
+                    android:layout_marginRight="8dp" />
+
+                <Button
+                    android:id="@+id/tabCategories"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:text="Categorías"
+                    android:textSize="12sp"
+                    android:textColor="#5E72E4"
+                    android:background="@drawable/bg_card"
+                    android:paddingLeft="14dp"
+                    android:paddingRight="14dp"
+                    android:layout_marginRight="8dp" />
+
+                <Button
+                    android:id="@+id/tabRecurring"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:text="Fijos &amp; Alertas"
+                    android:textSize="12sp"
+                    android:textColor="#5E72E4"
+                    android:background="@drawable/bg_card"
+                    android:paddingLeft="14dp"
+                    android:paddingRight="14dp"
+                    android:layout_marginRight="8dp" />
+
+                <Button
+                    android:id="@+id/tabBackup"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:text="Respaldo"
+                    android:textSize="12sp"
+                    android:textColor="#5E72E4"
+                    android:background="@drawable/bg_card"
+                    android:paddingLeft="14dp"
+                    android:paddingRight="14dp"
+                    android:layout_marginRight="8dp" />
+
+                <Button
+                    android:id="@+id/tabSettings"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:text="Ajustes &amp; Wallet"
+                    android:textSize="12sp"
+                    android:textColor="#5E72E4"
+                    android:background="@drawable/bg_card"
+                    android:paddingLeft="14dp"
+                    android:paddingRight="14dp" />
+            </LinearLayout>
+        </HorizontalScrollView>
+    </LinearLayout>
+
+    <!-- Main Dynamic Content Container -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <!-- ==================== TAB 1: DASHBOARD ==================== -->
+        <ScrollView
+            android:id="@+id/viewTabDashboard"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:padding="16dp"
+            android:visibility="visible">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <!-- Balance Card -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp"
+                    android:elevation="3dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="BALANCE DISPONIBLE"
+                        android:textColor="@color/argon_text_muted"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:letterSpacing="0.05" />
+
+                    <TextView
+                        android:id="@+id/tvTotalBalance"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="$0.00"
+                        android:textColor="@color/argon_primary"
+                        android:textSize="32sp"
+                        android:textStyle="bold"
+                        android:layout_marginTop="4dp" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="@color/argon_border"
+                        android:layout_marginTop="12dp"
+                        android:layout_marginBottom="12dp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <!-- Incomes -->
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_card_income"
+                            android:padding="12dp"
+                            android:orientation="vertical"
+                            android:layout_marginRight="6dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="▲ INGRESOS MES"
+                                android:textColor="@color/argon_success"
+                                android:textSize="10sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvMonthIncome"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="$0.00"
+                                android:textColor="@color/argon_success"
+                                android:textSize="16sp"
+                                android:textStyle="bold"
+                                android:layout_marginTop="2dp" />
+                        </LinearLayout>
+
+                        <!-- Expenses -->
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_card_expense"
+                            android:padding="12dp"
+                            android:orientation="vertical"
+                            android:layout_marginLeft="6dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="▼ GASTOS MES"
+                                android:textColor="@color/argon_danger"
+                                android:textSize="10sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvMonthExpense"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="$0.00"
+                                android:textColor="@color/argon_danger"
+                                android:textSize="16sp"
+                                android:textStyle="bold"
+                                android:layout_marginTop="2dp" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Budget Limit Card -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp"
+                    android:elevation="3dp"
+                    android:layout_marginTop="14dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="LÍMITE MENSUAL DE GASTOS"
+                            android:textColor="@color/argon_text_muted"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <Button
+                            android:id="@+id/btnConfigLimit"
+                            android:layout_width="wrap_content"
+                            android:layout_height="32dp"
+                            android:text="Cambiar"
+                            android:textSize="11sp"
+                            android:textColor="#FFFFFF"
+                            android:background="@drawable/bg_button_primary"
+                            android:paddingLeft="12dp"
+                            android:paddingRight="12dp" />
+                    </LinearLayout>
+
+                    <ProgressBar
+                        android:id="@+id/pbBudgetProgress"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="match_parent"
+                        android:layout_height="12dp"
+                        android:layout_marginTop="10dp"
+                        android:max="100"
+                        android:progress="0" />
+
+                    <TextView
+                        android:id="@+id/tvBudgetStatus"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Límite: No configurado"
+                        android:textColor="@color/argon_text_body"
+                        android:textSize="12sp"
+                        android:layout_marginTop="6dp" />
+                </LinearLayout>
+
+                <!-- Google Wallet Detection Card -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_card_wallet"
+                    android:orientation="vertical"
+                    android:padding="16dp"
+                    android:layout_marginTop="14dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Billetera de Google"
+                            android:textColor="#1A73E8"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvWalletStatusBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Verificando..."
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            android:textColor="#FFFFFF"
+                            android:background="@drawable/bg_badge"
+                            android:paddingLeft="8dp"
+                            android:paddingRight="8dp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Detecta automáticamente tus compras y pagos de Google Wallet y los descuenta como gastos."
+                        android:textColor="@color/argon_text_body"
+                        android:textSize="11sp"
+                        android:layout_marginTop="6dp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:layout_marginTop="10dp">
+
+                        <Button
+                            android:id="@+id/btnEnableWalletPermission"
+                            android:layout_width="0dp"
+                            android:layout_height="36dp"
+                            android:layout_weight="1"
+                            android:text="Activar Permiso"
+                            android:textSize="11sp"
+                            android:textColor="#FFFFFF"
+                            android:background="@drawable/bg_button_primary"
+                            android:layout_marginRight="6dp" />
+
+                        <Button
+                            android:id="@+id/btnSimulateWallet"
+                            android:layout_width="0dp"
+                            android:layout_height="36dp"
+                            android:layout_weight="1"
+                            android:text="Simular Compra"
+                            android:textSize="11sp"
+                            android:textColor="#1A73E8"
+                            android:background="@drawable/bg_card"
+                            android:layout_marginLeft="6dp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Quick Action Buttons -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:layout_marginTop="16dp">
+
+                    <Button
+                        android:id="@+id/btnQuickExpense"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_weight="1"
+                        android:text="— REGISTRAR GASTO"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:textColor="#FFFFFF"
+                        android:background="@drawable/bg_button_expense"
+                        android:layout_marginRight="6dp"
+                        android:elevation="2dp" />
+
+                    <Button
+                        android:id="@+id/btnQuickIncome"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_weight="1"
+                        android:text="+ REGISTRAR INGRESO"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:textColor="#FFFFFF"
+                        android:background="@drawable/bg_button_income"
+                        android:layout_marginLeft="6dp"
+                        android:elevation="2dp" />
+                </LinearLayout>
+
+                <!-- Recent Transactions Header -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="ÚLTIMOS MOVIMIENTOS"
+                    android:textColor="@color/argon_text_muted"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.05"
+                    android:layout_marginTop="20dp"
+                    android:layout_marginBottom="8dp" />
+
+                <!-- Dynamic Recent List -->
+                <LinearLayout
+                    android:id="@+id/llRecentTransactions"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+
+                <TextView
+                    android:id="@+id/tvEmptyRecent"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Aún no hay movimientos registrados. ¡Agrega tu primer gasto o ingreso!"
+                    android:textColor="@color/argon_text_muted"
+                    android:textSize="12sp"
+                    android:gravity="center"
+                    android:padding="20dp"
+                    android:background="@drawable/bg_card"
+                    android:visibility="gone" />
+
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- ==================== TAB 2: HISTORIAL ==================== -->
+        <LinearLayout
+            android:id="@+id/viewTabHistory"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:padding="16dp"
+            android:visibility="gone">
+
+            <!-- Month Selector -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_card"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:padding="8dp">
+
+                <Button
+                    android:id="@+id/btnPrevMonth"
+                    android:layout_width="40dp"
+                    android:layout_height="36dp"
+                    android:text="◀"
+                    android:textColor="@color/argon_primary"
+                    android:background="@null" />
+
+                <TextView
+                    android:id="@+id/tvSelectedMonth"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Noviembre 2026"
+                    android:textColor="@color/argon_text_title"
+                    android:textSize="15sp"
+                    android:textStyle="bold"
+                    android:gravity="center" />
+
+                <Button
+                    android:id="@+id/btnNextMonth"
+                    android:layout_width="40dp"
+                    android:layout_height="36dp"
+                    android:text="▶"
+                    android:textColor="@color/argon_primary"
+                    android:background="@null" />
+            </LinearLayout>
+
+            <!-- Month Summary Card -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_card"
+                android:orientation="horizontal"
+                android:padding="12dp"
+                android:layout_marginTop="10dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:gravity="center">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Ingresos"
+                        android:textSize="10sp"
+                        android:textColor="@color/argon_text_muted" />
+
+                    <TextView
+                        android:id="@+id/tvHistoryMonthIncome"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="$0.00"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/argon_success" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="1dp"
+                    android:layout_height="match_parent"
+                    android:background="@color/argon_border" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:gravity="center">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Gastos"
+                        android:textSize="10sp"
+                        android:textColor="@color/argon_text_muted" />
+
+                    <TextView
+                        android:id="@+id/tvHistoryMonthExpense"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="$0.00"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/argon_danger" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="1dp"
+                    android:layout_height="match_parent"
+                    android:background="@color/argon_border" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:gravity="center">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Neto"
+                        android:textSize="10sp"
+                        android:textColor="@color/argon_text_muted" />
+
+                    <TextView
+                        android:id="@+id/tvHistoryMonthNet"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="$0.00"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/argon_primary" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Filter Chips -->
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnFilterAll"
+                        android:layout_width="wrap_content"
+                        android:layout_height="32dp"
+                        android:text="Todos"
+                        android:textSize="11sp"
+                        android:textColor="#FFFFFF"
+                        android:background="@drawable/bg_button_primary"
+                        android:paddingLeft="12dp"
+                        android:paddingRight="12dp"
+                        android:layout_marginRight="6dp" />
+
+                    <Button
+                        android:id="@+id/btnFilterExpense"
+                        android:layout_width="wrap_content"
+                        android:layout_height="32dp"
+                        android:text="Solo Gastos"
+                        android:textSize="11sp"
+                        android:textColor="@color/argon_text_body"
+                        android:background="@drawable/bg_card"
+                        android:paddingLeft="12dp"
+                        android:paddingRight="12dp"
+                        android:layout_marginRight="6dp" />
+
+                    <Button
+                        android:id="@+id/btnFilterIncome"
+                        android:layout_width="wrap_content"
+                        android:layout_height="32dp"
+                        android:text="Solo Ingresos"
+                        android:textSize="11sp"
+                        android:textColor="@color/argon_text_body"
+                        android:background="@drawable/bg_card"
+                        android:paddingLeft="12dp"
+                        android:paddingRight="12dp"
+                        android:layout_marginRight="6dp" />
+
+                    <Button
+                        android:id="@+id/btnFilterWallet"
+                        android:layout_width="wrap_content"
+                        android:layout_height="32dp"
+                        android:text="Google Wallet"
+                        android:textSize="11sp"
+                        android:textColor="@color/argon_text_body"
+                        android:background="@drawable/bg_card"
+                        android:paddingLeft="12dp"
+                        android:paddingRight="12dp" />
+                </LinearLayout>
+            </HorizontalScrollView>
+
+            <!-- Month History List -->
+            <ScrollView
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:layout_marginTop="10dp">
+
+                <LinearLayout
+                    android:id="@+id/llHistoryTransactions"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </ScrollView>
+        </LinearLayout>
+
+        <!-- ==================== TAB 3: CATEGORÍAS ==================== -->
+        <LinearLayout
+            android:id="@+id/viewTabCategories"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:padding="16dp"
+            android:visibility="gone">
+
+            <!-- Period Toggle: Por Mes vs Todo el Historial -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnCatPeriodMonth"
+                    android:layout_width="0dp"
+                    android:layout_height="36dp"
+                    android:layout_weight="1"
+                    android:text="Por Mes"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:textColor="#FFFFFF"
+                    android:background="@drawable/bg_button_primary"
+                    android:layout_marginRight="6dp" />
+
+                <Button
+                    android:id="@+id/btnCatPeriodAll"
+                    android:layout_width="0dp"
+                    android:layout_height="36dp"
+                    android:layout_weight="1"
+                    android:text="Todo el Historial"
+                    android:textSize="11sp"
+                    android:textColor="@color/argon_text_body"
+                    android:background="@drawable/bg_card"
+                    android:layout_marginLeft="6dp" />
+            </LinearLayout>
+
+            <!-- Category Month Selector (shown when Por Mes is active) -->
+            <LinearLayout
+                android:id="@+id/llCatMonthSelector"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_card"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:padding="6dp"
+                android:layout_marginTop="8dp">
+
+                <Button
+                    android:id="@+id/btnCatPrevMonth"
+                    android:layout_width="40dp"
+                    android:layout_height="34dp"
+                    android:text="◀"
+                    android:textColor="@color/argon_primary"
+                    android:background="@null" />
+
+                <TextView
+                    android:id="@+id/tvCatSelectedMonth"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Noviembre 2026"
+                    android:textColor="@color/argon_text_title"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:gravity="center" />
+
+                <Button
+                    android:id="@+id/btnCatNextMonth"
+                    android:layout_width="40dp"
+                    android:layout_height="34dp"
+                    android:text="▶"
+                    android:textColor="@color/argon_primary"
+                    android:background="@null" />
+            </LinearLayout>
+
+            <!-- Type Toggle: Gastos vs Ingresos -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginTop="8dp">
+
+                <Button
+                    android:id="@+id/btnCatTypeExpense"
+                    android:layout_width="0dp"
+                    android:layout_height="38dp"
+                    android:layout_weight="1"
+                    android:text="▼ Gastos por Categoría"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:textColor="#FFFFFF"
+                    android:background="@drawable/bg_button_expense"
+                    android:layout_marginRight="6dp" />
+
+                <Button
+                    android:id="@+id/btnCatTypeIncome"
+                    android:layout_width="0dp"
+                    android:layout_height="38dp"
+                    android:layout_weight="1"
+                    android:text="▲ Ingresos por Categoría"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/argon_text_body"
+                    android:background="@drawable/bg_card"
+                    android:layout_marginLeft="6dp" />
+            </LinearLayout>
+
+            <!-- Category Grand Total Banner -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_card"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:padding="14dp"
+                android:layout_marginTop="10dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/tvCatBannerLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="TOTAL ACUMULADO EN CATEGORÍAS"
+                        android:textSize="10sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/argon_text_muted" />
+
+                    <TextView
+                        android:id="@+id/tvCatBannerSub"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="0 categorías registradas"
+                        android:textSize="11sp"
+                        android:textColor="@color/argon_text_body"
+                        android:layout_marginTop="2dp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvCatGrandTotal"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="$0.00"
+                    android:textSize="20sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/argon_danger" />
+            </LinearLayout>
+
+            <!-- Grouped Categories List -->
+            <ScrollView
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:layout_marginTop="10dp">
+
+                <LinearLayout
+                    android:id="@+id/llCategoriesList"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </ScrollView>
+        </LinearLayout>
+
+        <!-- ==================== TAB 4: FIJOS Y RECORDATORIOS ==================== -->
+        <ScrollView
+            android:id="@+id/viewTabRecurring"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:padding="16dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <!-- Section: Gastos e Ingresos Fijos -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="FIJOS AUTOMÁTICOS"
+                            android:textColor="@color/argon_text_muted"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            android:letterSpacing="0.05" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Se descuentan/suman solos cada mes"
+                            android:textColor="@color/argon_text_body"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <Button
+                        android:id="@+id/btnAddFixed"
+                        android:layout_width="wrap_content"
+                        android:layout_height="36dp"
+                        android:text="+ Nuevo Fijo"
+                        android:textSize="11sp"
+                        android:textColor="#FFFFFF"
+                        android:background="@drawable/bg_button_primary"
+                        android:paddingLeft="14dp"
+                        android:paddingRight="14dp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/llFixedList"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:layout_marginTop="8dp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/argon_border"
+                    android:layout_marginTop="20dp"
+                    android:layout_marginBottom="20dp" />
+
+                <!-- Section: Recordatorios -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="RECORDATORIOS DE PAGOS"
+                            android:textColor="@color/argon_text_muted"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            android:letterSpacing="0.05" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Notificaciones antes o el día de pago"
+                            android:textColor="@color/argon_text_body"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <Button
+                        android:id="@+id/btnAddReminder"
+                        android:layout_width="wrap_content"
+                        android:layout_height="36dp"
+                        android:text="+ Alerta"
+                        android:textSize="11sp"
+                        android:textColor="#FFFFFF"
+                        android:background="@drawable/bg_button_primary"
+                        android:paddingLeft="14dp"
+                        android:paddingRight="14dp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/llRemindersList"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:layout_marginTop="8dp" />
+
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- ==================== TAB 5: RESPALDO (BACKUP & RESTORE) ==================== -->
+        <ScrollView
+            android:id="@+id/viewTabBackup"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:padding="16dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <!-- Export Backup Card -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp"
+                    android:elevation="3dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="💾 CREAR COPIA DE SEGURIDAD (BACKUP)"
+                        android:textColor="@color/argon_primary"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Guarda todos tus gastos, ingresos, movimientos fijos mensuales, recordatorios y configuraciones (como tu límite de gastos) en un archivo .json que puedes enviar o pasar a cualquier otro teléfono."
+                        android:textColor="@color/argon_text_body"
+                        android:textSize="12sp"
+                        android:layout_marginTop="6dp" />
+
+                    <TextView
+                        android:id="@+id/tvBackupSummaryStats"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Datos actuales: 0 movimientos, 0 fijos, 0 recordatorios"
+                        android:textColor="@color/argon_text_title"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:background="@drawable/bg_badge"
+                        android:padding="10dp"
+                        android:layout_marginTop="10dp" />
+
+                    <Button
+                        android:id="@+id/btnExportBackupFile"
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        android:text="📥 Guardar Archivo de Respaldo (.json)"
+                        android:textColor="#FFFFFF"
+                        android:textStyle="bold"
+                        android:background="@drawable/bg_button_primary"
+                        android:textSize="12sp"
+                        android:layout_marginTop="12dp" />
+
+                    <Button
+                        android:id="@+id/btnShareBackupFile"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:text="📤 Compartir / Copiar Respaldo"
+                        android:textColor="@color/argon_primary"
+                        android:background="@drawable/bg_card"
+                        android:textSize="12sp"
+                        android:layout_marginTop="8dp" />
+                </LinearLayout>
+
+                <!-- Restore Backup Card -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp"
+                    android:elevation="3dp"
+                    android:layout_marginTop="14dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="📲 RESTABLECER EN ESTE U OTRO DISPOSITIVO"
+                        android:textColor="@color/argon_success"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Selecciona un archivo de respaldo (.json) guardado previamente para recuperar todos tus movimientos, categorías, fijos, alertas y ajustes."
+                        android:textColor="@color/argon_text_body"
+                        android:textSize="12sp"
+                        android:layout_marginTop="6dp" />
+
+                    <CheckBox
+                        android:id="@+id/cbReplaceOnRestore"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Reemplazar datos actuales por los del respaldo (desmarca para combinar sin borrar)"
+                        android:checked="true"
+                        android:textColor="@color/argon_text_title"
+                        android:textSize="12sp"
+                        android:layout_marginTop="8dp" />
+
+                    <Button
+                        android:id="@+id/btnImportBackupFile"
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        android:text="📂 Seleccionar Archivo de Respaldo (.json)"
+                        android:textColor="#FFFFFF"
+                        android:textStyle="bold"
+                        android:background="@drawable/bg_button_income"
+                        android:textSize="12sp"
+                        android:layout_marginTop="10dp" />
+
+                    <Button
+                        android:id="@+id/btnRestoreFromText"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:text="📋 Restaurar pegando código de respaldo"
+                        android:textColor="@color/argon_text_body"
+                        android:background="@drawable/bg_card"
+                        android:textSize="12sp"
+                        android:layout_marginTop="8dp" />
+                </LinearLayout>
+
+                <!-- Backup Log / Status -->
+                <TextView
+                    android:id="@+id/tvBackupStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Listo para exportar o importar respaldos."
+                    android:textColor="@color/argon_text_muted"
+                    android:textSize="11sp"
+                    android:gravity="center"
+                    android:padding="12dp"
+                    android:layout_marginTop="8dp" />
+
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- ==================== TAB 6: AJUSTES & WALLET ==================== -->
+        <ScrollView
+            android:id="@+id/viewTabSettings"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:padding="16dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <!-- Wallet Settings -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="CONFIGURACIÓN DE GOOGLE WALLET"
+                        android:textColor="@color/argon_text_muted"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Para que la app detecte automáticamente tus compras de Google Wallet (Google Pay), debes otorgar el permiso de Acceso a Notificaciones en Ajustes de Android."
+                        android:textColor="@color/argon_text_body"
+                        android:textSize="12sp"
+                        android:layout_marginTop="6dp" />
+
+                    <Button
+                        android:id="@+id/btnSettingsOpenAccess"
+                        android:layout_width="match_parent"
+                        android:layout_height="42dp"
+                        android:text="Abrir Ajustes de Notificaciones"
+                        android:textColor="#FFFFFF"
+                        android:background="@drawable/bg_button_primary"
+                        android:textSize="12sp"
+                        android:layout_marginTop="10dp" />
+
+                    <Button
+                        android:id="@+id/btnSettingsSimulateTest"
+                        android:layout_width="match_parent"
+                        android:layout_height="42dp"
+                        android:text="Ejecutar Simulación de Pago"
+                        android:textColor="@color/argon_primary"
+                        android:background="@drawable/bg_card"
+                        android:textSize="12sp"
+                        android:layout_marginTop="8dp" />
+                </LinearLayout>
+
+                <!-- Budget Alert Info -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp"
+                    android:layout_marginTop="14dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="ALERTA DE LÍMITE DE GASTOS"
+                        android:textColor="@color/argon_text_muted"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Cuando el total de tus gastos del mes (incluyendo los detectados de Google Wallet y fijos) alcance o supere tu límite configurado, se lanzará una notificación inmediata de advertencia en tu dispositivo."
+                        android:textColor="@color/argon_text_body"
+                        android:textSize="12sp"
+                        android:layout_marginTop="6dp" />
+
+                    <Button
+                        android:id="@+id/btnSettingsSetLimit"
+                        android:layout_width="match_parent"
+                        android:layout_height="42dp"
+                        android:text="Configurar Límite Mensual"
+                        android:textColor="#FFFFFF"
+                        android:background="@drawable/bg_button_primary"
+                        android:textSize="12sp"
+                        android:layout_marginTop="10dp" />
+                </LinearLayout>
+
+            </LinearLayout>
+        </ScrollView>
+    </FrameLayout>
+</LinearLayout>

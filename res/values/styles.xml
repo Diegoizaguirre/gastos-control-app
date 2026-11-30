@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/argon_primary</item>
+        <item name="android:colorPrimaryDark">@color/argon_primary_dark</item>
+        <item name="android:colorAccent">@color/argon_accent</item>
+        <item name="android:windowBackground">@color/argon_background</item>
+        <item name="android:textColorPrimary">@color/argon_text_title</item>
+        <item name="android:textColorSecondary">@color/argon_text_body</item>
+    </style>
+
+    <style name="ArgonCard">
+        <item name="android:background">@drawable/bg_card</item>
+        <item name="android:elevation">4dp</item>
+        <item name="android:padding">16dp</item>
+    </style>
+</resources>

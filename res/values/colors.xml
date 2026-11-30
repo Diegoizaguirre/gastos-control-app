@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Argon Palette -->
+    <color name="argon_primary">#5E72E4</color>
+    <color name="argon_primary_dark">#324CDD</color>
+    <color name="argon_primary_light">#825EE4</color>
+    <color name="argon_accent">#11CDEF</color>
+    <color name="argon_success">#2DCE89</color>
+    <color name="argon_success_light">#E6F9F1</color>
+    <color name="argon_danger">#F5365C</color>
+    <color name="argon_danger_light">#FEECEF</color>
+    <color name="argon_warning">#FB6340</color>
+    <color name="argon_warning_light">#FFF1ED</color>
+    <color name="argon_info">#11CDEF</color>
+    <color name="argon_dark">#172B4D</color>
+    <color name="argon_dark_header">#1A1744</color>
+    <color name="argon_background">#F8F9FE</color>
+    <color name="argon_card">#FFFFFF</color>
+    <color name="argon_text_title">#32325D</color>
+    <color name="argon_text_body">#525F7F</color>
+    <color name="argon_text_muted">#8898AA</color>
+    <color name="argon_border">#E9ECEF</color>
+    <color name="argon_wallet_badge">#4285F4</color>
+    <color name="white">#FFFFFF</color>
+    <color name="transparent">#00000000</color>
+</resources>

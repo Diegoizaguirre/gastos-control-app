@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Control de gastos</string>
+    <string name="tab_dashboard">Inicio</string>
+    <string name="tab_history">Historial</string>
+    <string name="tab_categories">Categorías</string>
+    <string name="tab_recurring">Fijos y Alertas</string>
+    <string name="tab_backup">Respaldo</string>
+    <string name="tab_settings">Ajustes</string>
+    
+    <string name="balance_total">Balance Neto</string>
+    <string name="monthly_income">Ingresos del Mes</string>
+    <string name="monthly_expense">Gastos del Mes</string>
+    
+    <string name="btn_add_expense">+ Gasto</string>
+    <string name="btn_add_income">+ Ingreso</string>
+    <string name="btn_add_fixed">+ Fijo Mensual</string>
+    <string name="btn_add_reminder">+ Recordatorio</string>
+    
+    <string name="wallet_title">Detección Google Wallet</string>
+    <string name="wallet_status_active">Servicio Activo</string>
+    <string name="wallet_status_inactive">Requiere Permiso</string>
+    <string name="wallet_btn_enable">Activar Permiso</string>
+    <string name="wallet_btn_test">Probar Simulación</string>
+    
+    <string name="budget_limit_title">Límite Mensual de Gastos</string>
+    <string name="budget_set_limit">Configurar Límite</string>
+    
+    <string name="recent_transactions">Últimos Movimientos</string>
+    <string name="no_transactions">Sin movimientos registrados</string>
+    
+    <string name="filter_all">Todos</string>
+    <string name="filter_expenses">Gastos</string>
+    <string name="filter_incomes">Ingresos</string>
+    <string name="filter_wallet">Google Wallet</string>
+    
+    <string name="fixed_section_title">Gastos e Ingresos Fijos (Automáticos Cada Mes)</string>
+    <string name="reminders_section_title">Recordatorios de Pagos</string>
+</resources>

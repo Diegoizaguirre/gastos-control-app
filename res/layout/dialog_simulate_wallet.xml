@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="20dp"
+    android:background="@drawable/bg_card">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Simulador de Google Wallet"
+        android:textColor="#1A73E8"
+        android:textSize="18sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Prueba cómo el motor de la app detecta automáticamente compras de Google Pay o Wallet y descuenta el gasto en tiempo real."
+        android:textColor="@color/argon_text_body"
+        android:textSize="12sp"
+        android:layout_marginTop="2dp" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="COMERCIO / TIENDA"
+        android:textColor="@color/argon_text_muted"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        android:layout_marginTop="12dp" />
+
+    <EditText
+        android:id="@+id/etSimulateMerchant"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:inputType="textCapSentences"
+        android:text="OXXO Reforma"
+        android:textColor="@color/argon_text_title"
+        android:textSize="14sp"
+        android:background="@drawable/bg_card"
+        android:paddingLeft="12dp"
+        android:paddingRight="12dp"
+        android:layout_marginTop="4dp" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="MONTO DE LA COMPRA ($)"
+        android:textColor="@color/argon_text_muted"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        android:layout_marginTop="10dp" />
+
+    <EditText
+        android:id="@+id/etSimulateAmount"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:inputType="numberDecimal"
+        android:text="185.50"
+        android:textColor="@color/argon_text_title"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:background="@drawable/bg_card"
+        android:paddingLeft="12dp"
+        android:paddingRight="12dp"
+        android:layout_marginTop="4dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="16dp">
+
+        <Button
+            android:id="@+id/btnCancelSimulate"
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:layout_weight="1"
+            android:text="Cerrar"
+            android:textColor="@color/argon_text_muted"
+            android:background="@drawable/bg_card"
+            android:layout_marginRight="6dp" />
+
+        <Button
+            android:id="@+id/btnTriggerSimulate"
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:layout_weight="1"
+            android:text="Simular Compra"
+            android:textColor="#FFFFFF"
+            android:background="@drawable/bg_button_primary"
+            android:layout_marginLeft="6dp" />
+    </LinearLayout>
+</LinearLayout>

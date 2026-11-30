@@ -1,0 +1,13 @@
+# Archivos temporales de compilación
+bin/
+*.idsig
+*.unaligned.apk
+*.aligned.apk
+
+# Archivos del sistema / IDE
+.DS_Store
+Thumbs.db
+*~
+*.swp
+.idea/
+.vscode/
