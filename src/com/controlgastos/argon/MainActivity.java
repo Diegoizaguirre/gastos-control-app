@@ -935,19 +935,60 @@ public class MainActivity extends Activity {
                 TextView tvTitle = (TextView) itemView.findViewById(R.id.tvFixedTitle);
                 TextView tvSubtext = (TextView) itemView.findViewById(R.id.tvFixedSubtext);
                 TextView tvAmount = (TextView) itemView.findViewById(R.id.tvFixedAmount);
+                Button btnAdvance = (Button) itemView.findViewById(R.id.btnAdvanceFixed);
                 Button btnDelete = (Button) itemView.findViewById(R.id.btnDeleteFixed);
 
                 tvTitle.setText(ft.title);
-                tvSubtext.setText("Se aplica el día " + ft.dayOfMonth + " de cada mes");
 
-                boolean isExpense = Transaction.TYPE_EXPENSE.equals(ft.type);
+                String currentMonth = DatabaseHelper.getCurrentMonthYear();
+                final String targetPeriod = FixedTransactionsManager.getTargetAdvanceMonth(ft);
+                boolean currentMonthPending = targetPeriod.equals(currentMonth);
+
+                String statusText;
+                if (currentMonthPending) {
+                    statusText = "Día " + ft.dayOfMonth + " de cada mes • Pendiente este mes";
+                    btnAdvance.setText("Adelantar");
+                } else {
+                    statusText = "Día " + ft.dayOfMonth + " • Cubierto hasta " + ft.lastAppliedMonth;
+                    btnAdvance.setText("Adelantar sig.");
+                }
+                tvSubtext.setText(statusText);
+
+                final boolean isExpense = Transaction.TYPE_EXPENSE.equals(ft.type);
                 if (isExpense) {
                     tvAmount.setText(String.format(Locale.getDefault(), "-$%.2f", ft.amount));
                     tvAmount.setTextColor(Color.parseColor("#F5365C"));
+                    btnAdvance.setBackgroundResource(R.drawable.bg_button_expense);
                 } else {
                     tvAmount.setText(String.format(Locale.getDefault(), "+$%.2f", ft.amount));
                     tvAmount.setTextColor(Color.parseColor("#2DCE89"));
+                    btnAdvance.setBackgroundResource(R.drawable.bg_button_income);
                 }
+
+                btnAdvance.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        String tipoStr = isExpense ? "gasto fijo" : "ingreso fijo";
+                        new AlertDialog.Builder(MainActivity.this)
+                                .setTitle("Adelantar " + (isExpense ? "Gasto Fijo" : "Ingreso Fijo"))
+                                .setMessage(String.format(Locale.getDefault(),
+                                        "¿Deseas registrar por adelantado el %s \"%s\" por $%.2f correspondiente al periodo %s?",
+                                        tipoStr, ft.title, ft.amount, targetPeriod))
+                                .setPositiveButton("Registrar adelanto", new DialogInterface.OnClickListener() {
+                                    @Override
+                                    public void onClick(DialogInterface dialog, int which) {
+                                        String appliedPeriod = FixedTransactionsManager.applyFixedNowOrAdvance(MainActivity.this, ft);
+                                        refreshAllData();
+                                        refreshRecurringView();
+                                        Toast.makeText(MainActivity.this,
+                                                "¡" + (isExpense ? "Gasto" : "Ingreso") + " fijo adelantado y registrado (" + appliedPeriod + ")!",
+                                                Toast.LENGTH_LONG).show();
+                                    }
+                                })
+                                .setNegativeButton("Cancelar", null)
+                                .show();
+                    }
+                });
 
                 btnDelete.setOnClickListener(new View.OnClickListener() {
                     @Override

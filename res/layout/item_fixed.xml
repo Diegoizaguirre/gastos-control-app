@@ -61,13 +61,32 @@
             android:textSize="14sp"
             android:textStyle="bold" />
 
-        <Button
-            android:id="@+id/btnDeleteFixed"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:text="✕"
-            android:textColor="@color/argon_text_muted"
-            android:textSize="12sp"
-            android:background="@null" />
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginTop="4dp">
+
+            <Button
+                android:id="@+id/btnAdvanceFixed"
+                android:layout_width="wrap_content"
+                android:layout_height="28dp"
+                android:text="Adelantar"
+                android:textSize="10sp"
+                android:textColor="#FFFFFF"
+                android:background="@drawable/bg_button_primary"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp" />
+
+            <Button
+                android:id="@+id/btnDeleteFixed"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:text="✕"
+                android:textColor="@color/argon_text_muted"
+                android:textSize="12sp"
+                android:background="@null" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

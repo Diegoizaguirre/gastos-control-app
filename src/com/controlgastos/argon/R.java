@@ -50,6 +50,7 @@ public final class R {
     public static final class id {
         public static final int btnAddFixed=0x7f07002f;
         public static final int btnAddReminder=0x7f070031;
+        public static final int btnAdvanceFixed=0x7f070069;
         public static final int btnCancelFixed=0x7f070045;
         public static final int btnCancelLimit=0x7f070059;
         public static final int btnCancelReminder=0x7f07004c;
@@ -62,9 +63,9 @@ public final class R {
         public static final int btnCatTypeExpense=0x7f070028;
         public static final int btnCatTypeIncome=0x7f070029;
         public static final int btnConfigLimit=0x7f07000b;
-        public static final int btnDeleteFixed=0x7f070069;
-        public static final int btnDeleteItem=0x7f070075;
-        public static final int btnDeleteReminder=0x7f07006f;
+        public static final int btnDeleteFixed=0x7f07006a;
+        public static final int btnDeleteItem=0x7f070076;
+        public static final int btnDeleteReminder=0x7f070070;
         public static final int btnEnableWalletPermission=0x7f07000f;
         public static final int btnExportBackupFile=0x7f070035;
         public static final int btnFilterAll=0x7f07001c;
@@ -72,7 +73,7 @@ public final class R {
         public static final int btnFilterIncome=0x7f07001e;
         public static final int btnFilterWallet=0x7f07001f;
         public static final int btnImportBackupFile=0x7f070038;
-        public static final int btnMarkPaid=0x7f07006e;
+        public static final int btnMarkPaid=0x7f07006f;
         public static final int btnNextMonth=0x7f070018;
         public static final int btnPrevMonth=0x7f070016;
         public static final int btnQuickExpense=0x7f070011;
@@ -146,17 +147,17 @@ public final class R {
         public static final int tvHistoryMonthExpense=0x7f07001a;
         public static final int tvHistoryMonthIncome=0x7f070019;
         public static final int tvHistoryMonthNet=0x7f07001b;
-        public static final int tvItemAmount=0x7f070074;
-        public static final int tvItemCategory=0x7f070072;
-        public static final int tvItemDate=0x7f070073;
-        public static final int tvItemIcon=0x7f070070;
-        public static final int tvItemTitle=0x7f070071;
+        public static final int tvItemAmount=0x7f070075;
+        public static final int tvItemCategory=0x7f070073;
+        public static final int tvItemDate=0x7f070074;
+        public static final int tvItemIcon=0x7f070071;
+        public static final int tvItemTitle=0x7f070072;
         public static final int tvMonthExpense=0x7f07000a;
         public static final int tvMonthIncome=0x7f070009;
-        public static final int tvReminderAmount=0x7f07006d;
-        public static final int tvReminderDate=0x7f07006c;
-        public static final int tvReminderIcon=0x7f07006a;
-        public static final int tvReminderTitle=0x7f07006b;
+        public static final int tvReminderAmount=0x7f07006e;
+        public static final int tvReminderDate=0x7f07006d;
+        public static final int tvReminderIcon=0x7f07006b;
+        public static final int tvReminderTitle=0x7f07006c;
         public static final int tvSelectedMonth=0x7f070017;
         public static final int tvTotalBalance=0x7f070008;
         public static final int tvWalletStatusBadge=0x7f07000e;
