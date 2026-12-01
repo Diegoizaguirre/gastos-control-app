@@ -1,146 +1,169 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:padding="20dp"
     android:background="@drawable/bg_card">
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Nuevo Movimiento Fijo"
-        android:textColor="@color/argon_primary"
-        android:textSize="18sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Se aplicará automáticamente a tus finanzas cada mes."
-        android:textColor="@color/argon_text_body"
-        android:textSize="12sp"
-        android:layout_marginTop="2dp" />
-
-    <RadioGroup
-        android:id="@+id/rgFixedType"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:layout_marginTop="12dp">
-
-        <RadioButton
-            android:id="@+id/rbFixedExpense"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Gasto Fijo"
-            android:checked="true"
-            android:textColor="@color/argon_danger"
-            android:textStyle="bold" />
-
-        <RadioButton
-            android:id="@+id/rbFixedIncome"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Ingreso Fijo"
-            android:textColor="@color/argon_success"
-            android:textStyle="bold" />
-    </RadioGroup>
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="NOMBRE / CONCEPTO"
-        android:textColor="@color/argon_text_muted"
-        android:textSize="11sp"
-        android:textStyle="bold"
-        android:layout_marginTop="12dp" />
-
-    <EditText
-        android:id="@+id/etFixedTitle"
-        android:layout_width="match_parent"
-        android:layout_height="44dp"
-        android:inputType="textCapSentences"
-        android:hint="Ej. Alquiler, Salario, Netflix, Internet..."
-        android:textColor="@color/argon_text_title"
-        android:textSize="14sp"
-        android:background="@drawable/bg_card"
-        android:paddingLeft="12dp"
-        android:paddingRight="12dp"
-        android:layout_marginTop="4dp" />
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="MONTO ($)"
-        android:textColor="@color/argon_text_muted"
-        android:textSize="11sp"
-        android:textStyle="bold"
-        android:layout_marginTop="10dp" />
-
-    <EditText
-        android:id="@+id/etFixedAmount"
-        android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:inputType="numberDecimal"
-        android:hint="0.00"
-        android:textColor="@color/argon_text_title"
-        android:textSize="18sp"
-        android:textStyle="bold"
-        android:background="@drawable/bg_card"
-        android:paddingLeft="12dp"
-        android:paddingRight="12dp"
-        android:layout_marginTop="4dp" />
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="DÍA DEL MES (1 al 31)"
-        android:textColor="@color/argon_text_muted"
-        android:textSize="11sp"
-        android:textStyle="bold"
-        android:layout_marginTop="10dp" />
-
-    <EditText
-        android:id="@+id/etFixedDay"
-        android:layout_width="match_parent"
-        android:layout_height="44dp"
-        android:inputType="number"
-        android:hint="1"
-        android:text="1"
-        android:textColor="@color/argon_text_title"
-        android:textSize="14sp"
-        android:background="@drawable/bg_card"
-        android:paddingLeft="12dp"
-        android:paddingRight="12dp"
-        android:layout_marginTop="4dp" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:layout_marginTop="16dp">
+        android:orientation="vertical"
+        android:padding="20dp">
 
-        <Button
-            android:id="@+id/btnCancelFixed"
-            android:layout_width="0dp"
-            android:layout_height="42dp"
-            android:layout_weight="1"
-            android:text="Cancelar"
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Nuevo Movimiento Fijo"
+            android:textColor="@color/argon_primary"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Se aplicará automáticamente a tus finanzas cada mes."
+            android:textColor="@color/argon_text_body"
+            android:textSize="12sp"
+            android:layout_marginTop="2dp" />
+
+        <RadioGroup
+            android:id="@+id/rgFixedType"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="12dp">
+
+            <RadioButton
+                android:id="@+id/rbFixedExpense"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Gasto Fijo"
+                android:checked="true"
+                android:textColor="@color/argon_danger"
+                android:textStyle="bold" />
+
+            <RadioButton
+                android:id="@+id/rbFixedIncome"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Ingreso Fijo"
+                android:textColor="@color/argon_success"
+                android:textStyle="bold" />
+        </RadioGroup>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="NOMBRE / CONCEPTO"
             android:textColor="@color/argon_text_muted"
-            android:background="@drawable/bg_card"
-            android:layout_marginRight="6dp" />
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:layout_marginTop="12dp" />
 
-        <Button
-            android:id="@+id/btnSaveFixed"
-            android:layout_width="0dp"
-            android:layout_height="42dp"
-            android:layout_weight="1"
-            android:text="Guardar Fijo"
-            android:textColor="#FFFFFF"
-            android:background="@drawable/bg_button_primary"
-            android:layout_marginLeft="6dp" />
+        <EditText
+            android:id="@+id/etFixedTitle"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:inputType="textCapSentences"
+            android:hint="Ej. Alquiler, Salario, Netflix, Internet..."
+            android:textColor="@color/argon_text_title"
+            android:textSize="14sp"
+            android:background="@drawable/bg_card"
+            android:paddingLeft="12dp"
+            android:paddingRight="12dp"
+            android:layout_marginTop="4dp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="MONEDA"
+            android:textColor="@color/argon_text_muted"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:layout_marginTop="10dp" />
+
+        <Spinner
+            android:id="@+id/spFixedCurrency"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:background="@drawable/bg_card"
+            android:paddingLeft="8dp"
+            android:paddingRight="8dp"
+            android:layout_marginTop="4dp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="MONTO"
+            android:textColor="@color/argon_text_muted"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:layout_marginTop="10dp" />
+
+        <EditText
+            android:id="@+id/etFixedAmount"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:inputType="numberDecimal"
+            android:hint="0.00"
+            android:textColor="@color/argon_text_title"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:background="@drawable/bg_card"
+            android:paddingLeft="12dp"
+            android:paddingRight="12dp"
+            android:layout_marginTop="4dp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="DÍA DEL MES (1 al 31)"
+            android:textColor="@color/argon_text_muted"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:layout_marginTop="10dp" />
+
+        <EditText
+            android:id="@+id/etFixedDay"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:inputType="number"
+            android:hint="1"
+            android:text="1"
+            android:textColor="@color/argon_text_title"
+            android:textSize="14sp"
+            android:background="@drawable/bg_card"
+            android:paddingLeft="12dp"
+            android:paddingRight="12dp"
+            android:layout_marginTop="4dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="16dp">
+
+            <Button
+                android:id="@+id/btnCancelFixed"
+                android:layout_width="0dp"
+                android:layout_height="42dp"
+                android:layout_weight="1"
+                android:text="Cancelar"
+                android:textColor="@color/argon_text_muted"
+                android:background="@drawable/bg_card"
+                android:layout_marginRight="6dp" />
+
+            <Button
+                android:id="@+id/btnSaveFixed"
+                android:layout_width="0dp"
+                android:layout_height="42dp"
+                android:layout_weight="1"
+                android:text="Guardar Fijo"
+                android:textColor="#FFFFFF"
+                android:background="@drawable/bg_button_primary"
+                android:layout_marginLeft="6dp" />
+        </LinearLayout>
     </LinearLayout>
-</LinearLayout>
+</ScrollView>

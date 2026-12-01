@@ -8,6 +8,27 @@ import java.util.Locale;
 
 public class FixedTransactionsManager {
 
+    private static Transaction buildTransactionFromFixed(DatabaseHelper db, FixedTransaction ft, String desc, String currentDateTime, String currentMonth) {
+        CurrencyItem cur = db.getCurrencyByCode(ft.currencyCode);
+        if (cur == null) cur = db.getDefaultCurrency();
+        double rate = cur.exchangeRate > 0 ? cur.exchangeRate : 1.0;
+        double convertedAmount = ft.amount * rate;
+
+        return new Transaction(
+                ft.type,
+                convertedAmount,
+                ft.category != null && !ft.category.trim().isEmpty() ? ft.category : "Fijo Mensual",
+                desc,
+                currentDateTime,
+                currentMonth,
+                1, // isFixed
+                "FIXED_RECURRING",
+                cur.code,
+                ft.amount,
+                rate
+        );
+    }
+
     public static int processMonthlyFixed(Context context) {
         DatabaseHelper db = DatabaseHelper.getInstance(context);
         String currentMonth = DatabaseHelper.getCurrentMonthYear();
@@ -23,24 +44,13 @@ public class FixedTransactionsManager {
                     || ft.lastAppliedMonth.compareTo(currentMonth) < 0;
 
             if (ft.isActive == 1 && notYetAppliedForCurrentMonth && currentDay >= ft.dayOfMonth) {
-                // Apply this fixed transaction for the new month once its scheduled day is reached
-                Transaction t = new Transaction(
-                        ft.type,
-                        ft.amount,
-                        ft.category != null ? ft.category : "Fijo Mensual",
-                        ft.title,
-                        currentDateTime,
-                        currentMonth,
-                        1, // isFixed
-                        "FIXED_RECURRING"
-                );
-
+                Transaction t = buildTransactionFromFixed(db, ft, ft.title, currentDateTime, currentMonth);
                 db.insertTransaction(t);
                 db.updateFixedLastApplied(ft.id, currentMonth);
                 appliedCount++;
 
                 if (Transaction.TYPE_EXPENSE.equals(ft.type)) {
-                    BudgetManager.checkBudgetAndNotify(context, ft.amount);
+                    BudgetManager.checkBudgetAndNotify(context, t.amount);
                 }
             }
         }
@@ -82,22 +92,12 @@ public class FixedTransactionsManager {
                 ? ft.title + " (Adelanto " + targetPeriod + ")"
                 : ft.title + " (Adelantado)";
 
-        Transaction t = new Transaction(
-                ft.type,
-                ft.amount,
-                ft.category != null && !ft.category.trim().isEmpty() ? ft.category : "Fijo Mensual",
-                desc,
-                currentDateTime,
-                currentMonth,
-                1,
-                "FIXED_RECURRING"
-        );
-
+        Transaction t = buildTransactionFromFixed(db, ft, desc, currentDateTime, currentMonth);
         db.insertTransaction(t);
         db.updateFixedLastApplied(ft.id, targetPeriod);
 
         if (Transaction.TYPE_EXPENSE.equals(ft.type)) {
-            BudgetManager.checkBudgetAndNotify(context, ft.amount);
+            BudgetManager.checkBudgetAndNotify(context, t.amount);
         }
 
         return targetPeriod;

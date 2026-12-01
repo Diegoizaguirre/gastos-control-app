@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="20dp"
+    android:background="@drawable/bg_card">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="📊 Resumen del Día"
+        android:textColor="@color/argon_primary"
+        android:textSize="18sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tvDailyCheckinSummary"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Hoy llevas 0 ingresos y 0 egresos registrados."
+        android:textColor="@color/argon_text_title"
+        android:textSize="12sp"
+        android:background="@drawable/bg_badge"
+        android:padding="10dp"
+        android:layout_marginTop="10dp" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="¿Cuántos egresos o ingresos adicionales tuviste hoy?"
+        android:textColor="@color/argon_text_body"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:layout_marginTop="12dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="10dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:layout_marginRight="6dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="▼ CANT. EGRESOS"
+                android:textColor="@color/argon_danger"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <EditText
+                android:id="@+id/etDailyExpenseCount"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:inputType="number"
+                android:text="1"
+                android:gravity="center"
+                android:textColor="@color/argon_text_title"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:background="@drawable/bg_card"
+                android:layout_marginTop="4dp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:layout_marginLeft="6dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="▲ CANT. INGRESOS"
+                android:textColor="@color/argon_success"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <EditText
+                android:id="@+id/etDailyIncomeCount"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:inputType="number"
+                android:text="0"
+                android:gravity="center"
+                android:textColor="@color/argon_text_title"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:background="@drawable/bg_card"
+                android:layout_marginTop="4dp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/btnStartDailyBatch"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:text="➕ Empezar a Registrarlos"
+        android:textColor="#FFFFFF"
+        android:textStyle="bold"
+        android:background="@drawable/bg_button_primary"
+        android:textSize="13sp"
+        android:layout_marginTop="14dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="8dp">
+
+        <Button
+            android:id="@+id/btnDailyQuickExpense"
+            android:layout_width="0dp"
+            android:layout_height="38dp"
+            android:layout_weight="1"
+            android:text="▼ +1 Egreso"
+            android:textColor="#FFFFFF"
+            android:textSize="11sp"
+            android:background="@drawable/bg_button_expense"
+            android:layout_marginRight="4dp" />
+
+        <Button
+            android:id="@+id/btnDailyQuickIncome"
+            android:layout_width="0dp"
+            android:layout_height="38dp"
+            android:layout_weight="1"
+            android:text="▲ +1 Ingreso"
+            android:textColor="#FFFFFF"
+            android:textSize="11sp"
+            android:background="@drawable/bg_button_income"
+            android:layout_marginLeft="4dp" />
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/btnCloseDailyCheckin"
+        android:layout_width="match_parent"
+        android:layout_height="38dp"
+        android:text="Hoy no tuve más movimientos"
+        android:textColor="@color/argon_text_muted"
+        android:background="@drawable/bg_card"
+        android:textSize="12sp"
+        android:layout_marginTop="8dp" />
+</LinearLayout>

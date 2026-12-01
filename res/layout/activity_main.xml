@@ -148,6 +148,7 @@
                     android:elevation="3dp">
 
                     <TextView
+                        android:id="@+id/tvBalanceLabel"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="BALANCE DISPONIBLE"
@@ -939,6 +940,69 @@
                     android:orientation="vertical"
                     android:layout_marginTop="8dp" />
 
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/argon_border"
+                    android:layout_marginTop="20dp"
+                    android:layout_marginBottom="20dp" />
+
+                <!-- Section: Notificación Diaria de Movimientos -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="14dp"
+                    android:elevation="2dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="🌙 PREGUNTA DIARIA DE INGRESOS Y EGRESOS"
+                        android:textColor="@color/argon_primary"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvRecurringDailyStatus"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Desactivada • Elige una hora para recibir la pregunta diaria."
+                        android:textColor="@color/argon_text_body"
+                        android:textSize="12sp"
+                        android:layout_marginTop="4dp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:layout_marginTop="10dp">
+
+                        <Button
+                            android:id="@+id/btnRecurringConfigDaily"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_weight="1"
+                            android:text="⏰ Elegir Hora"
+                            android:textSize="11sp"
+                            android:textColor="#FFFFFF"
+                            android:background="@drawable/bg_button_primary"
+                            android:layout_marginRight="6dp" />
+
+                        <Button
+                            android:id="@+id/btnRecurringOpenDailyNow"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_weight="1"
+                            android:text="📝 Registrar Día"
+                            android:textSize="11sp"
+                            android:textColor="@color/argon_primary"
+                            android:background="@drawable/bg_card"
+                            android:layout_marginLeft="6dp" />
+                    </LinearLayout>
+                </LinearLayout>
+
             </LinearLayout>
         </ScrollView>
 
@@ -1100,7 +1164,7 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
-                <!-- Wallet Settings -->
+                <!-- Wallet & Transport Settings -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -1111,18 +1175,28 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="CONFIGURACIÓN DE GOOGLE WALLET"
-                        android:textColor="@color/argon_text_muted"
+                        android:text="💳 GOOGLE WALLET Y TRANSPORTE (UBER / DIDI)"
+                        android:textColor="@color/argon_primary"
                         android:textSize="11sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Para que la app detecte automáticamente tus compras de Google Wallet (Google Pay), debes otorgar el permiso de Acceso a Notificaciones en Ajustes de Android."
+                        android:text="Detecta pagos de Google Wallet y notificaciones de apps de transporte (Uber, DiDi, Cabify, inDrive, Lyft) para enviarte una notificación preguntando cuánto gastaste en tu viaje."
                         android:textColor="@color/argon_text_body"
                         android:textSize="12sp"
                         android:layout_marginTop="6dp" />
+
+                    <CheckBox
+                        android:id="@+id/cbTransportNotifEnabled"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Detectar notificaciones de Uber / transporte y preguntar cuánto gasté"
+                        android:checked="true"
+                        android:textColor="@color/argon_text_title"
+                        android:textSize="12sp"
+                        android:layout_marginTop="8dp" />
 
                     <Button
                         android:id="@+id/btnSettingsOpenAccess"
@@ -1132,17 +1206,164 @@
                         android:textColor="#FFFFFF"
                         android:background="@drawable/bg_button_primary"
                         android:textSize="12sp"
-                        android:layout_marginTop="10dp" />
-
-                    <Button
-                        android:id="@+id/btnSettingsSimulateTest"
-                        android:layout_width="match_parent"
-                        android:layout_height="42dp"
-                        android:text="Ejecutar Simulación de Pago"
-                        android:textColor="@color/argon_primary"
-                        android:background="@drawable/bg_card"
-                        android:textSize="12sp"
                         android:layout_marginTop="8dp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:layout_marginTop="8dp">
+
+                        <Button
+                            android:id="@+id/btnSettingsSimulateTest"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_weight="1"
+                            android:text="💳 Simular Wallet"
+                            android:textColor="@color/argon_primary"
+                            android:background="@drawable/bg_card"
+                            android:textSize="11sp"
+                            android:layout_marginRight="4dp" />
+
+                        <Button
+                            android:id="@+id/btnSettingsSimulateTransport"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_weight="1"
+                            android:text="🚗 Simular Uber"
+                            android:textColor="@color/argon_primary"
+                            android:background="@drawable/bg_card"
+                            android:textSize="11sp"
+                            android:layout_marginLeft="4dp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Daily Check-in Notification Settings -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp"
+                    android:layout_marginTop="14dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="🌙 NOTIFICACIÓN DIARIA DE INGRESOS Y EGRESOS"
+                        android:textColor="@color/argon_primary"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Programa una hora diaria para que la app te pregunte cuántos ingresos o egresos tuviste ese día y puedas anotarlos rápidamente."
+                        android:textColor="@color/argon_text_body"
+                        android:textSize="12sp"
+                        android:layout_marginTop="6dp" />
+
+                    <CheckBox
+                        android:id="@+id/cbDailyCheckinEnabled"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Activar pregunta diaria automática"
+                        android:textColor="@color/argon_text_title"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:layout_marginTop="8dp" />
+
+                    <TextView
+                        android:id="@+id/tvDailyCheckinTimeStatus"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Hora programada: 21:00 (Desactivada)"
+                        android:textColor="@color/argon_text_title"
+                        android:textSize="12sp"
+                        android:background="@drawable/bg_badge"
+                        android:padding="10dp"
+                        android:layout_marginTop="6dp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:layout_marginTop="10dp">
+
+                        <Button
+                            android:id="@+id/btnPickDailyCheckinTime"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_weight="1"
+                            android:text="⏰ Elegir Hora"
+                            android:textColor="#FFFFFF"
+                            android:background="@drawable/bg_button_primary"
+                            android:textSize="11sp"
+                            android:layout_marginRight="4dp" />
+
+                        <Button
+                            android:id="@+id/btnTestDailyCheckin"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_weight="1"
+                            android:text="🔔 Probar Ahora"
+                            android:textColor="@color/argon_primary"
+                            android:background="@drawable/bg_card"
+                            android:textSize="11sp"
+                            android:layout_marginLeft="4dp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Currencies Management Card -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp"
+                    android:layout_marginTop="14dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="💱 MONEDAS Y TIPOS DE CAMBIO"
+                            android:textColor="@color/argon_primary"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <Button
+                            android:id="@+id/btnAddCurrency"
+                            android:layout_width="wrap_content"
+                            android:layout_height="32dp"
+                            android:text="+ Moneda"
+                            android:textSize="11sp"
+                            android:textColor="#FFFFFF"
+                            android:background="@drawable/bg_button_primary"
+                            android:paddingLeft="12dp"
+                            android:paddingRight="12dp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Añade distintas monedas para elegir en qué divisa se hizo cada ingreso o egreso. Se convierten automáticamente a tu moneda principal para el balance total."
+                        android:textColor="@color/argon_text_body"
+                        android:textSize="12sp"
+                        android:layout_marginTop="6dp" />
+
+                    <LinearLayout
+                        android:id="@+id/llCurrenciesList"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:layout_marginTop="10dp" />
                 </LinearLayout>
 
                 <!-- Budget Alert Info -->

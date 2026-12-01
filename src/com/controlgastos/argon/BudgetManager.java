@@ -37,16 +37,16 @@ public class BudgetManager {
             sendBudgetNotification(context,
                     "⚠️ ¡LÍMITE DE GASTOS ALCANZADO!",
                     String.format(Locale.getDefault(),
-                            "Has gastado $%.2f de tu límite mensual de $%.2f. ¡Cuidado con tus gastos este mes!",
-                            totalExpenses, limit),
+                            "Has gastado %s de tu límite mensual de %s. ¡Cuidado con tus gastos este mes!",
+                            db.formatBaseMoney(totalExpenses), db.formatBaseMoney(limit)),
                     true);
         } else if (totalExpenses >= (limit * 0.90)) {
             // Warning at 90%
             sendBudgetNotification(context,
                     "⚡ Alerta de Presupuesto (90%)",
                     String.format(Locale.getDefault(),
-                            "Estás muy cerca de tu límite: $%.2f gastados de $%.2f (%.1f%%).",
-                            totalExpenses, limit, (totalExpenses / limit) * 100),
+                            "Estás muy cerca de tu límite: %s gastados de %s (%.1f%%).",
+                            db.formatBaseMoney(totalExpenses), db.formatBaseMoney(limit), (totalExpenses / limit) * 100),
                     false);
         }
     }

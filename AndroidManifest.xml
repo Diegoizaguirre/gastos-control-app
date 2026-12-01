@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.controlgastos.argon"
-    android:versionCode="2"
-    android:versionName="1.1.0">
+    android:versionCode="3"
+    android:versionName="1.2.0">
 
     <uses-sdk
         android:minSdkVersion="21"
@@ -12,6 +12,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <application
         android:allowBackup="true"
@@ -22,6 +23,7 @@
         <activity
             android:name="com.controlgastos.argon.MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize">
             <intent-filter>
@@ -30,10 +32,10 @@
             </intent-filter>
         </activity>
 
-        <!-- Google Wallet Notification Listener Service -->
+        <!-- Google Wallet & Transport Notification Listener Service -->
         <service
             android:name="com.controlgastos.argon.WalletNotificationService"
-            android:label="Detector Google Wallet - Control de gastos"
+            android:label="Detector Wallet y Transporte - Control de gastos"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
             android:exported="true">
             <intent-filter>
@@ -41,12 +43,13 @@
             </intent-filter>
         </service>
 
-        <!-- Reminders and Alarms Broadcast Receiver -->
+        <!-- Reminders, Daily Check-in and Alarms Broadcast Receiver -->
         <receiver
             android:name="com.controlgastos.argon.ReminderReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="com.controlgastos.argon.ACTION_REMINDER" />
+                <action android:name="com.controlgastos.argon.ACTION_DAILY_CHECKIN" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>

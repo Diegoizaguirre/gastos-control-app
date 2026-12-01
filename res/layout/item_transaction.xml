@@ -89,6 +89,15 @@
             android:textSize="15sp"
             android:textStyle="bold" />
 
+        <TextView
+            android:id="@+id/tvItemConverted"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text=""
+            android:textColor="@color/argon_text_muted"
+            android:textSize="10sp"
+            android:visibility="gone" />
+
         <Button
             android:id="@+id/btnDeleteItem"
             android:layout_width="28dp"

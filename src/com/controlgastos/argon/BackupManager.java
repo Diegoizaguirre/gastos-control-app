@@ -16,7 +16,7 @@ public class BackupManager {
 
         JSONObject root = new JSONObject();
         root.put("app", "Control de gastos");
-        root.put("backup_version", 1);
+        root.put("backup_version", 2);
         root.put("exported_at", DatabaseHelper.getCurrentDateTime());
 
         // 1. Settings
@@ -27,7 +27,21 @@ public class BackupManager {
         }
         root.put("settings", settingsObj);
 
-        // 2. Transactions
+        // 2. Currencies
+        JSONArray curArray = new JSONArray();
+        List<CurrencyItem> currencies = db.getAllCurrencies();
+        for (CurrencyItem c : currencies) {
+            JSONObject obj = new JSONObject();
+            obj.put("code", c.code);
+            obj.put("symbol", c.symbol);
+            obj.put("name", c.name);
+            obj.put("exchange_rate", c.exchangeRate);
+            obj.put("is_default", c.isDefault);
+            curArray.put(obj);
+        }
+        root.put("currencies", curArray);
+
+        // 3. Transactions
         JSONArray txArray = new JSONArray();
         List<Transaction> txList = db.getTransactions(null, null, 0);
         // Insert in chronological order (oldest first so IDs restore naturally)
@@ -42,11 +56,14 @@ public class BackupManager {
             obj.put("month_year", t.monthYear);
             obj.put("is_fixed", t.isFixed);
             obj.put("source", t.source != null ? t.source : "MANUAL");
+            obj.put("currency_code", t.currencyCode != null ? t.currencyCode : "MXN");
+            obj.put("original_amount", t.originalAmount > 0 ? t.originalAmount : t.amount);
+            obj.put("exchange_rate", t.exchangeRate > 0 ? t.exchangeRate : 1.0);
             txArray.put(obj);
         }
         root.put("transactions", txArray);
 
-        // 3. Fixed Transactions
+        // 4. Fixed Transactions
         JSONArray fixedArray = new JSONArray();
         List<FixedTransaction> fixedList = db.getAllFixed();
         for (int i = fixedList.size() - 1; i >= 0; i--) {
@@ -59,11 +76,12 @@ public class BackupManager {
             obj.put("day_of_month", ft.dayOfMonth);
             obj.put("is_active", ft.isActive);
             obj.put("last_applied_month", ft.lastAppliedMonth != null ? ft.lastAppliedMonth : "");
+            obj.put("currency_code", ft.currencyCode != null ? ft.currencyCode : "MXN");
             fixedArray.put(obj);
         }
         root.put("fixed_transactions", fixedArray);
 
-        // 4. Reminders
+        // 5. Reminders
         JSONArray remArray = new JSONArray();
         List<ReminderItem> remList = db.getAllReminders();
         for (ReminderItem r : remList) {
@@ -97,12 +115,16 @@ public class BackupManager {
                 ReminderManager.cancelReminder(context, old.id);
             }
             db.clearAllData();
+            if (root.has("currencies") && root.getJSONArray("currencies").length() > 0) {
+                db.clearAllCurrencies();
+            }
         }
 
         int txCount = 0;
         int fixedCount = 0;
         int remCount = 0;
         int settingsCount = 0;
+        int curCount = 0;
 
         // 1. Restore Settings
         if (root.has("settings")) {
@@ -116,27 +138,48 @@ public class BackupManager {
             }
         }
 
-        // 2. Restore Transactions
+        // 2. Restore Currencies
+        if (root.has("currencies")) {
+            JSONArray curArray = root.getJSONArray("currencies");
+            for (int i = 0; i < curArray.length(); i++) {
+                JSONObject obj = curArray.getJSONObject(i);
+                CurrencyItem c = new CurrencyItem(
+                        obj.optString("code", "MXN"),
+                        obj.optString("symbol", "$"),
+                        obj.optString("name", "Moneda"),
+                        obj.optDouble("exchange_rate", 1.0),
+                        obj.optInt("is_default", 0)
+                );
+                db.insertOrUpdateCurrency(c);
+                curCount++;
+            }
+        }
+
+        // 3. Restore Transactions
         if (root.has("transactions")) {
             JSONArray txArray = root.getJSONArray("transactions");
             for (int i = 0; i < txArray.length(); i++) {
                 JSONObject obj = txArray.getJSONObject(i);
+                double amt = obj.optDouble("amount", 0);
                 Transaction t = new Transaction(
                         obj.optString("type", Transaction.TYPE_EXPENSE),
-                        obj.optDouble("amount", 0),
+                        amt,
                         obj.optString("category", "General"),
                         obj.optString("description", ""),
                         obj.optString("date", DatabaseHelper.getCurrentDateTime()),
                         obj.optString("month_year", DatabaseHelper.getCurrentMonthYear()),
                         obj.optInt("is_fixed", 0),
-                        obj.optString("source", "MANUAL")
+                        obj.optString("source", "MANUAL"),
+                        obj.optString("currency_code", db.getDefaultCurrency().code),
+                        obj.optDouble("original_amount", amt),
+                        obj.optDouble("exchange_rate", 1.0)
                 );
                 db.insertTransaction(t);
                 txCount++;
             }
         }
 
-        // 3. Restore Fixed Transactions
+        // 4. Restore Fixed Transactions
         if (root.has("fixed_transactions")) {
             JSONArray fixedArray = root.getJSONArray("fixed_transactions");
             for (int i = 0; i < fixedArray.length(); i++) {
@@ -149,12 +192,13 @@ public class BackupManager {
                 ft.dayOfMonth = obj.optInt("day_of_month", 1);
                 ft.isActive = obj.optInt("is_active", 1);
                 ft.lastAppliedMonth = obj.optString("last_applied_month", "");
+                ft.currencyCode = obj.optString("currency_code", db.getDefaultCurrency().code);
                 db.insertFixed(ft);
                 fixedCount++;
             }
         }
 
-        // 4. Restore Reminders
+        // 5. Restore Reminders
         if (root.has("reminders")) {
             JSONArray remArray = root.getJSONArray("reminders");
             for (int i = 0; i < remArray.length(); i++) {
@@ -176,10 +220,13 @@ public class BackupManager {
             }
         }
 
+        // Reschedule daily check-in with restored settings
+        ReminderManager.scheduleDailyCheckin(context);
+
         return "Se restauraron: " + txCount + " movimientos, " +
                 fixedCount + " fijos, " +
-                remCount + " recordatorios y " +
+                remCount + " recordatorios, " +
+                curCount + " monedas y " +
                 settingsCount + " ajustes.";
     }
 }
-

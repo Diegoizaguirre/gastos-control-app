@@ -2,6 +2,7 @@ package com.controlgastos.argon;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.TimePickerDialog;
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -10,22 +11,31 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.text.Editable;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.TextView;
+import android.widget.TimePicker;
 import android.widget.Toast;
 
 import java.io.BufferedReader;
@@ -33,6 +43,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
@@ -42,6 +53,7 @@ public class MainActivity extends Activity {
 
     private static final int REQ_EXPORT_BACKUP_FILE = 5001;
     private static final int REQ_IMPORT_BACKUP_FILE = 5002;
+    private static final int REQ_POST_NOTIFICATIONS = 7001;
 
     private DatabaseHelper db;
 
@@ -50,7 +62,7 @@ public class MainActivity extends Activity {
     private View viewTabDashboard, viewTabHistory, viewTabCategories, viewTabRecurring, viewTabBackup, viewTabSettings;
 
     // Dashboard Views
-    private TextView tvTotalBalance, tvMonthIncome, tvMonthExpense;
+    private TextView tvBalanceLabel, tvTotalBalance, tvMonthIncome, tvMonthExpense;
     private ProgressBar pbBudgetProgress;
     private TextView tvBudgetStatus, tvWalletStatusBadge, tvEmptyRecent;
     private LinearLayout llRecentTransactions;
@@ -73,7 +85,8 @@ public class MainActivity extends Activity {
     private String catCurrentType = Transaction.TYPE_EXPENSE;
 
     // Recurring & Reminders Views
-    private Button btnAddFixed, btnAddReminder;
+    private Button btnAddFixed, btnAddReminder, btnRecurringConfigDaily, btnRecurringOpenDailyNow;
+    private TextView tvRecurringDailyStatus;
     private LinearLayout llFixedList, llRemindersList;
 
     // Backup & Restore Views
@@ -82,7 +95,16 @@ public class MainActivity extends Activity {
     private CheckBox cbReplaceOnRestore;
 
     // Settings Views
-    private Button btnSettingsOpenAccess, btnSettingsSimulateTest, btnSettingsSetLimit;
+    private Button btnSettingsOpenAccess, btnSettingsSimulateTest, btnSettingsSimulateTransport, btnSettingsSetLimit;
+    private CheckBox cbTransportNotifEnabled, cbDailyCheckinEnabled;
+    private TextView tvDailyCheckinTimeStatus;
+    private Button btnPickDailyCheckinTime, btnTestDailyCheckin, btnAddCurrency;
+    private LinearLayout llCurrenciesList;
+    private boolean suppressSettingsCheckboxCallbacks = false;
+
+    // Sequential registration queue for Daily Check-in
+    private final List<String> pendingDailyBatchTypes = new ArrayList<>();
+    private int dailyBatchTotal = 0;
 
     // Broadcast receiver for live wallet transactions
     private final BroadcastReceiver updateReceiver = new BroadcastReceiver() {
@@ -105,13 +127,20 @@ public class MainActivity extends Activity {
         setupNavigation();
         setupActions();
 
+        // Request POST_NOTIFICATIONS permission on Android 13+
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQ_POST_NOTIFICATIONS);
+            }
+        }
+
         // Process any recurring fixed transactions for this month automatically
         int applied = FixedTransactionsManager.processMonthlyFixed(this);
         if (applied > 0) {
             Toast.makeText(this, "Se aplicaron " + applied + " movimientos fijos de este mes.", Toast.LENGTH_SHORT).show();
         }
 
-        // Reschedule reminders
+        // Reschedule reminders & daily check-in
         ReminderManager.rescheduleAll(this);
 
         // Register update receiver
@@ -119,6 +148,55 @@ public class MainActivity extends Activity {
         registerReceiver(updateReceiver, filter);
 
         refreshAllData();
+        refreshSettingsView();
+
+        // Handle actions coming from notifications (Uber/Transport prompt or Daily Check-in)
+        handleIncomingIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIncomingIntent(intent);
+    }
+
+    private void handleIncomingIntent(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getStringExtra(WalletNotificationService.EXTRA_OPEN_ACTION);
+        if (action == null || action.isEmpty()) return;
+
+        // Clear extra so it doesn't re-trigger on resume
+        intent.removeExtra(WalletNotificationService.EXTRA_OPEN_ACTION);
+
+        if (WalletNotificationService.ACTION_TRANSPORT_EXPENSE.equals(action)) {
+            String appName = intent.getStringExtra(WalletNotificationService.EXTRA_PREFILL_APP);
+            String desc = intent.getStringExtra(WalletNotificationService.EXTRA_PREFILL_DESC);
+            String cat = intent.getStringExtra(WalletNotificationService.EXTRA_PREFILL_CATEGORY);
+            double amt = intent.getDoubleExtra(WalletNotificationService.EXTRA_PREFILL_AMOUNT, 0);
+            String curCode = intent.getStringExtra(WalletNotificationService.EXTRA_PREFILL_CURRENCY);
+            if (appName == null || appName.isEmpty()) appName = "Transporte";
+            if (desc == null || desc.isEmpty()) desc = "Viaje en " + appName;
+            if (cat == null || cat.isEmpty()) cat = "Transporte";
+
+            showAddTransactionDialog(
+                    Transaction.TYPE_EXPENSE,
+                    "🚗 ¿Cuánto gastaste en " + appName + "?",
+                    "Se detectó una notificación de " + appName + ". Ingresa el monto de tu viaje y selecciona la moneda.",
+                    desc,
+                    cat,
+                    amt,
+                    curCode,
+                    "TRANSPORT_NOTIF",
+                    false
+            );
+        } else if (ReminderReceiver.ACTION_DAILY_CHECKIN.equals(action)) {
+            showDailyCheckinDialog();
+        } else if (ReminderReceiver.ACTION_QUICK_EXPENSE.equals(action)) {
+            showAddTransactionDialog(Transaction.TYPE_EXPENSE);
+        } else if (ReminderReceiver.ACTION_QUICK_INCOME.equals(action)) {
+            showAddTransactionDialog(Transaction.TYPE_INCOME);
+        }
     }
 
     @Override
@@ -153,6 +231,7 @@ public class MainActivity extends Activity {
         viewTabSettings = findViewById(R.id.viewTabSettings);
 
         // Dashboard
+        tvBalanceLabel = (TextView) findViewById(R.id.tvBalanceLabel);
         tvTotalBalance = (TextView) findViewById(R.id.tvTotalBalance);
         tvMonthIncome = (TextView) findViewById(R.id.tvMonthIncome);
         tvMonthExpense = (TextView) findViewById(R.id.tvMonthExpense);
@@ -199,6 +278,9 @@ public class MainActivity extends Activity {
         btnAddReminder = (Button) findViewById(R.id.btnAddReminder);
         llFixedList = (LinearLayout) findViewById(R.id.llFixedList);
         llRemindersList = (LinearLayout) findViewById(R.id.llRemindersList);
+        tvRecurringDailyStatus = (TextView) findViewById(R.id.tvRecurringDailyStatus);
+        btnRecurringConfigDaily = (Button) findViewById(R.id.btnRecurringConfigDaily);
+        btnRecurringOpenDailyNow = (Button) findViewById(R.id.btnRecurringOpenDailyNow);
 
         // Backup & Restore
         tvBackupSummaryStats = (TextView) findViewById(R.id.tvBackupSummaryStats);
@@ -212,7 +294,15 @@ public class MainActivity extends Activity {
         // Settings
         btnSettingsOpenAccess = (Button) findViewById(R.id.btnSettingsOpenAccess);
         btnSettingsSimulateTest = (Button) findViewById(R.id.btnSettingsSimulateTest);
+        btnSettingsSimulateTransport = (Button) findViewById(R.id.btnSettingsSimulateTransport);
         btnSettingsSetLimit = (Button) findViewById(R.id.btnSettingsSetLimit);
+        cbTransportNotifEnabled = (CheckBox) findViewById(R.id.cbTransportNotifEnabled);
+        cbDailyCheckinEnabled = (CheckBox) findViewById(R.id.cbDailyCheckinEnabled);
+        tvDailyCheckinTimeStatus = (TextView) findViewById(R.id.tvDailyCheckinTimeStatus);
+        btnPickDailyCheckinTime = (Button) findViewById(R.id.btnPickDailyCheckinTime);
+        btnTestDailyCheckin = (Button) findViewById(R.id.btnTestDailyCheckin);
+        btnAddCurrency = (Button) findViewById(R.id.btnAddCurrency);
+        llCurrenciesList = (LinearLayout) findViewById(R.id.llCurrenciesList);
     }
 
     private void setupNavigation() {
@@ -289,6 +379,7 @@ public class MainActivity extends Activity {
         if (index == 2) refreshCategoriesView();
         if (index == 3) refreshRecurringView();
         if (index == 4) refreshBackupView();
+        if (index == 5) refreshSettingsView();
     }
 
     private void setupActions() {
@@ -460,6 +551,74 @@ public class MainActivity extends Activity {
                 showRestoreFromTextDialog();
             }
         });
+
+        // Transport (Uber/DiDi) settings & simulator
+        cbTransportNotifEnabled.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                if (suppressSettingsCheckboxCallbacks) return;
+                db.setSetting("transport_notif_enabled", isChecked ? "1" : "0");
+                Toast.makeText(MainActivity.this,
+                        isChecked ? "Detección de Uber/transporte activada" : "Detección de Uber/transporte desactivada",
+                        Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        btnSettingsSimulateTransport.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showSimulateTransportDialog();
+            }
+        });
+
+        // Daily check-in notification controls
+        cbDailyCheckinEnabled.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                if (suppressSettingsCheckboxCallbacks) return;
+                db.setSetting("daily_checkin_enabled", isChecked ? "1" : "0");
+                if (isChecked) {
+                    ReminderManager.scheduleDailyCheckin(MainActivity.this);
+                    Toast.makeText(MainActivity.this, "Notificación diaria activada", Toast.LENGTH_SHORT).show();
+                } else {
+                    ReminderManager.cancelDailyCheckin(MainActivity.this);
+                    Toast.makeText(MainActivity.this, "Notificación diaria desactivada", Toast.LENGTH_SHORT).show();
+                }
+                refreshDailyCheckinUI();
+            }
+        });
+
+        View.OnClickListener pickDailyTimeListener = new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showPickDailyCheckinTimeDialog();
+            }
+        };
+        btnPickDailyCheckinTime.setOnClickListener(pickDailyTimeListener);
+        btnRecurringConfigDaily.setOnClickListener(pickDailyTimeListener);
+
+        btnTestDailyCheckin.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                ReminderReceiver.showDailyCheckinNotification(MainActivity.this);
+                Toast.makeText(MainActivity.this, "¡Notificación diaria enviada! Tócala en la barra superior.", Toast.LENGTH_LONG).show();
+            }
+        });
+
+        btnRecurringOpenDailyNow.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showDailyCheckinDialog();
+            }
+        });
+
+        // Currencies add button
+        btnAddCurrency.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showAddEditCurrencyDialog(null, null);
+            }
+        });
     }
 
     private void setHistoryFilter(String filter) {
@@ -481,10 +640,14 @@ public class MainActivity extends Activity {
 
     private void refreshAllData() {
         String currentMonth = DatabaseHelper.getCurrentMonthYear();
+        CurrencyItem defCur = db.getDefaultCurrency();
+        if (tvBalanceLabel != null) {
+            tvBalanceLabel.setText("BALANCE DISPONIBLE (" + defCur.code + ")");
+        }
 
         // 1. Balance
         double totalBalance = db.getTotalBalance();
-        tvTotalBalance.setText(String.format(Locale.getDefault(), "$%.2f", totalBalance));
+        tvTotalBalance.setText(String.format(Locale.getDefault(), "%s%.2f %s", defCur.symbol, totalBalance, defCur.code));
         if (totalBalance < 0) {
             tvTotalBalance.setTextColor(Color.parseColor("#F5365C"));
         } else {
@@ -494,8 +657,8 @@ public class MainActivity extends Activity {
         // 2. Month Income & Expense
         double mIncome = db.getMonthIncome(currentMonth);
         double mExpense = db.getMonthExpense(currentMonth);
-        tvMonthIncome.setText(String.format(Locale.getDefault(), "$%.2f", mIncome));
-        tvMonthExpense.setText(String.format(Locale.getDefault(), "$%.2f", mExpense));
+        tvMonthIncome.setText(String.format(Locale.getDefault(), "%s%.2f", defCur.symbol, mIncome));
+        tvMonthExpense.setText(String.format(Locale.getDefault(), "%s%.2f", defCur.symbol, mExpense));
 
         // 3. Budget Limit
         String limitStr = db.getSetting("monthly_expense_limit", "0");
@@ -509,10 +672,10 @@ public class MainActivity extends Activity {
             pbBudgetProgress.setProgress(progress);
 
             if (mExpense >= limit) {
-                tvBudgetStatus.setText(String.format(Locale.getDefault(), "⚠️ ¡Límite alcanzado! Gastado: $%.2f / $%.2f (100%%)", mExpense, limit));
+                tvBudgetStatus.setText(String.format(Locale.getDefault(), "⚠️ ¡Límite alcanzado! Gastado: %s%.2f / %s%.2f (100%%)", defCur.symbol, mExpense, defCur.symbol, limit));
                 tvBudgetStatus.setTextColor(Color.parseColor("#F5365C"));
             } else {
-                tvBudgetStatus.setText(String.format(Locale.getDefault(), "Gastado: $%.2f de $%.2f (%d%% consumido)", mExpense, limit, progress));
+                tvBudgetStatus.setText(String.format(Locale.getDefault(), "Gastado: %s%.2f de %s%.2f (%d%% consumido)", defCur.symbol, mExpense, defCur.symbol, limit, progress));
                 tvBudgetStatus.setTextColor(Color.parseColor("#525F7F"));
             }
         } else {
@@ -528,11 +691,20 @@ public class MainActivity extends Activity {
         updateWalletPermissionBadge();
 
         // 6. Refresh secondary views if visible
+        if (viewTabHistory.getVisibility() == View.VISIBLE) {
+            refreshHistoryView();
+        }
         if (viewTabCategories.getVisibility() == View.VISIBLE) {
             refreshCategoriesView();
         }
+        if (viewTabRecurring.getVisibility() == View.VISIBLE) {
+            refreshRecurringView();
+        }
         if (viewTabBackup.getVisibility() == View.VISIBLE) {
             refreshBackupView();
+        }
+        if (viewTabSettings.getVisibility() == View.VISIBLE) {
+            refreshSettingsView();
         }
     }
 
@@ -565,9 +737,10 @@ public class MainActivity extends Activity {
         double mExpense = db.getMonthExpense(monthKey);
         double mNet = mIncome - mExpense;
 
-        tvHistoryMonthIncome.setText(String.format(Locale.getDefault(), "$%.2f", mIncome));
-        tvHistoryMonthExpense.setText(String.format(Locale.getDefault(), "$%.2f", mExpense));
-        tvHistoryMonthNet.setText(String.format(Locale.getDefault(), "$%.2f", mNet));
+        CurrencyItem defCur = db.getDefaultCurrency();
+        tvHistoryMonthIncome.setText(String.format(Locale.getDefault(), "%s%.2f", defCur.symbol, mIncome));
+        tvHistoryMonthExpense.setText(String.format(Locale.getDefault(), "%s%.2f", defCur.symbol, mExpense));
+        tvHistoryMonthNet.setText(String.format(Locale.getDefault(), "%s%.2f", defCur.symbol, mNet));
 
         llHistoryTransactions.removeAllViews();
         List<Transaction> list = db.getTransactions(monthKey, "ALL".equals(currentFilterType) ? null : currentFilterType, 0);
@@ -626,9 +799,10 @@ public class MainActivity extends Activity {
             totalItems += cs.count;
         }
 
-        tvCatBannerLabel.setText(isExpense ? "TOTAL DE GASTOS POR CATEGORÍA" : "TOTAL DE INGRESOS POR CATEGORÍA");
+        CurrencyItem defCur = db.getDefaultCurrency();
+        tvCatBannerLabel.setText(isExpense ? "TOTAL DE GASTOS POR CATEGORÍA (" + defCur.code + ")" : "TOTAL DE INGRESOS POR CATEGORÍA (" + defCur.code + ")");
         tvCatBannerSub.setText(summaries.size() + " categorías • " + totalItems + " movimientos agrupados");
-        tvCatGrandTotal.setText(String.format(Locale.getDefault(), "%s$%.2f", isExpense ? "-" : "+", grandTotal));
+        tvCatGrandTotal.setText(String.format(Locale.getDefault(), "%s%s%.2f", isExpense ? "-" : "+", defCur.symbol, grandTotal));
         tvCatGrandTotal.setTextColor(Color.parseColor(isExpense ? "#F5365C" : "#2DCE89"));
 
         llCategoriesList.removeAllViews();
@@ -665,7 +839,7 @@ public class MainActivity extends Activity {
             tvName.setText(cs.category);
             tvCount.setText(cs.count + (cs.count == 1 ? " movimiento" : " movimientos") + " • Toca para desglosar");
 
-            tvTotal.setText(String.format(Locale.getDefault(), "%s$%.2f", isExpense ? "-" : "+", cs.totalAmount));
+            tvTotal.setText(String.format(Locale.getDefault(), "%s%s%.2f", isExpense ? "-" : "+", defCur.symbol, cs.totalAmount));
             tvTotal.setTextColor(Color.parseColor(isExpense ? "#F5365C" : "#2DCE89"));
 
             double pct = grandTotal > 0 ? (cs.totalAmount / grandTotal) * 100.0 : 0;
@@ -686,16 +860,25 @@ public class MainActivity extends Activity {
     private void showCategoryDetailDialog(String category, String monthKey, String type, double categoryTotal) {
         List<Transaction> items = db.getTransactionsByCategory(category, monthKey, type);
         boolean isExpense = Transaction.TYPE_EXPENSE.equals(type);
+        CurrencyItem defCur = db.getDefaultCurrency();
+        String sign = isExpense ? "-" : "+";
 
         StringBuilder sb = new StringBuilder();
-        sb.append(String.format(Locale.getDefault(), "Total de la categoría: %s$%.2f\n", isExpense ? "-" : "+", categoryTotal));
+        sb.append(String.format(Locale.getDefault(), "Total de la categoría: %s%s%.2f %s\n", sign, defCur.symbol, categoryTotal, defCur.code));
         sb.append("Movimientos incluidos (" + items.size() + "):\n\n");
 
         for (Transaction t : items) {
+            String txCur = (t.currencyCode != null && !t.currencyCode.isEmpty()) ? t.currencyCode : defCur.code;
+            String txSym = db.getCurrencySymbol(txCur);
+            double orig = t.originalAmount > 0 ? t.originalAmount : t.amount;
+
             sb.append("• ").append(t.description != null && !t.description.isEmpty() ? t.description : "Sin concepto")
               .append(" — ")
-              .append(String.format(Locale.getDefault(), "%s$%.2f", isExpense ? "-" : "+", t.amount))
-              .append("\n   Fecha: ").append(t.date)
+              .append(String.format(Locale.getDefault(), "%s%s%.2f %s", sign, txSym, orig, txCur));
+            if (!defCur.code.equalsIgnoreCase(txCur)) {
+                sb.append(String.format(Locale.getDefault(), " (≈ %s%s%.2f %s)", sign, defCur.symbol, t.amount, defCur.code));
+            }
+            sb.append("\n   Fecha: ").append(t.date)
               .append("\n\n");
         }
 
@@ -712,11 +895,13 @@ public class MainActivity extends Activity {
         int txCount = db.getTransactions(null, null, 0).size();
         int fixedCount = db.getAllFixed().size();
         int remCount = db.getAllReminders().size();
+        int curCount = db.getAllCurrencies().size();
 
         tvBackupSummaryStats.setText("Datos actuales listos para respaldar: " +
                 txCount + " movimientos, " +
                 fixedCount + " fijos, " +
-                remCount + " recordatorios.");
+                remCount + " recordatorios y " +
+                curCount + " monedas.");
     }
 
     private void startExportBackupFile() {
@@ -871,29 +1056,46 @@ public class MainActivity extends Activity {
         TextView tvCategory = (TextView) view.findViewById(R.id.tvItemCategory);
         TextView tvDate = (TextView) view.findViewById(R.id.tvItemDate);
         TextView tvAmount = (TextView) view.findViewById(R.id.tvItemAmount);
+        TextView tvConverted = (TextView) view.findViewById(R.id.tvItemConverted);
         Button btnDelete = (Button) view.findViewById(R.id.btnDeleteItem);
 
         boolean isExpense = Transaction.TYPE_EXPENSE.equals(t.type);
+        CurrencyItem defCur = db.getDefaultCurrency();
+        String txCurCode = (t.currencyCode != null && !t.currencyCode.isEmpty()) ? t.currencyCode : defCur.code;
+        String txSymbol = db.getCurrencySymbol(txCurCode);
+        double displayAmt = t.originalAmount > 0 ? t.originalAmount : t.amount;
+        String sign = isExpense ? "-" : "+";
 
         tvTitle.setText(t.description != null && !t.description.isEmpty() ? t.description : "Sin concepto");
         tvCategory.setText(t.category != null ? t.category : "General");
         tvDate.setText(t.date != null ? t.date : "");
 
+        tvAmount.setText(String.format(Locale.getDefault(), "%s%s%.2f %s", sign, txSymbol, displayAmt, txCurCode));
         if (isExpense) {
             tvIcon.setText("▼");
             tvIcon.setBackgroundResource(R.drawable.bg_button_expense);
-            tvAmount.setText(String.format(Locale.getDefault(), "-$%.2f", t.amount));
             tvAmount.setTextColor(Color.parseColor("#F5365C"));
         } else {
             tvIcon.setText("▲");
             tvIcon.setBackgroundResource(R.drawable.bg_button_income);
-            tvAmount.setText(String.format(Locale.getDefault(), "+$%.2f", t.amount));
             tvAmount.setTextColor(Color.parseColor("#2DCE89"));
+        }
+
+        if (tvConverted != null) {
+            if (!defCur.code.equalsIgnoreCase(txCurCode)) {
+                tvConverted.setVisibility(View.VISIBLE);
+                tvConverted.setText(String.format(Locale.getDefault(), "≈ %s%s%.2f %s", sign, defCur.symbol, t.amount, defCur.code));
+            } else {
+                tvConverted.setVisibility(View.GONE);
+            }
         }
 
         if ("GOOGLE_WALLET".equals(t.source)) {
             tvIcon.setText("💳");
             tvIcon.setBackgroundResource(R.drawable.bg_button_primary);
+        } else if ("TRANSPORT_NOTIF".equals(t.source)) {
+            tvIcon.setText("🚗");
+            tvIcon.setBackgroundResource(R.drawable.bg_button_expense);
         }
 
         btnDelete.setOnClickListener(new View.OnClickListener() {
@@ -955,12 +1157,16 @@ public class MainActivity extends Activity {
                 tvSubtext.setText(statusText);
 
                 final boolean isExpense = Transaction.TYPE_EXPENSE.equals(ft.type);
+                final String ftCurCode = (ft.currencyCode != null && !ft.currencyCode.isEmpty())
+                        ? ft.currencyCode : db.getDefaultCurrency().code;
+                final String ftSymbol = db.getCurrencySymbol(ftCurCode);
+
                 if (isExpense) {
-                    tvAmount.setText(String.format(Locale.getDefault(), "-$%.2f", ft.amount));
+                    tvAmount.setText(String.format(Locale.getDefault(), "-%s%.2f %s", ftSymbol, ft.amount, ftCurCode));
                     tvAmount.setTextColor(Color.parseColor("#F5365C"));
                     btnAdvance.setBackgroundResource(R.drawable.bg_button_expense);
                 } else {
-                    tvAmount.setText(String.format(Locale.getDefault(), "+$%.2f", ft.amount));
+                    tvAmount.setText(String.format(Locale.getDefault(), "+%s%.2f %s", ftSymbol, ft.amount, ftCurCode));
                     tvAmount.setTextColor(Color.parseColor("#2DCE89"));
                     btnAdvance.setBackgroundResource(R.drawable.bg_button_income);
                 }
@@ -972,8 +1178,8 @@ public class MainActivity extends Activity {
                         new AlertDialog.Builder(MainActivity.this)
                                 .setTitle("Adelantar " + (isExpense ? "Gasto Fijo" : "Ingreso Fijo"))
                                 .setMessage(String.format(Locale.getDefault(),
-                                        "¿Deseas registrar por adelantado el %s \"%s\" por $%.2f correspondiente al periodo %s?",
-                                        tipoStr, ft.title, ft.amount, targetPeriod))
+                                        "¿Deseas registrar por adelantado el %s \"%s\" por %s%.2f %s correspondiente al periodo %s?",
+                                        tipoStr, ft.title, ftSymbol, ft.amount, ftCurCode, targetPeriod))
                                 .setPositiveButton("Registrar adelanto", new DialogInterface.OnClickListener() {
                                     @Override
                                     public void onClick(DialogInterface dialog, int which) {
@@ -1021,9 +1227,10 @@ public class MainActivity extends Activity {
                 Button btnPaid = (Button) itemView.findViewById(R.id.btnMarkPaid);
                 Button btnDelete = (Button) itemView.findViewById(R.id.btnDeleteReminder);
 
+                CurrencyItem defCurForRem = db.getDefaultCurrency();
                 tvTitle.setText(r.title);
                 tvDate.setText("Vence: " + r.dueDate + " a las " + r.dueTime);
-                tvAmount.setText(String.format(Locale.getDefault(), "$%.2f", r.amount));
+                tvAmount.setText(String.format(Locale.getDefault(), "%s%.2f %s", defCurForRem.symbol, r.amount, defCurForRem.code));
 
                 if (r.isPaid == 1) {
                     btnPaid.setText("Pagado ✓");
@@ -1038,6 +1245,7 @@ public class MainActivity extends Activity {
                             db.markReminderPaid(r.id);
                             ReminderManager.cancelReminder(MainActivity.this, r.id);
 
+                            CurrencyItem defCur = db.getDefaultCurrency();
                             Transaction t = new Transaction(
                                     Transaction.TYPE_EXPENSE,
                                     r.amount,
@@ -1046,7 +1254,10 @@ public class MainActivity extends Activity {
                                     DatabaseHelper.getCurrentDateTime(),
                                     DatabaseHelper.getCurrentMonthYear(),
                                     0,
-                                    "REMINDER"
+                                    "REMINDER",
+                                    defCur.code,
+                                    r.amount,
+                                    1.0
                             );
                             db.insertTransaction(t);
                             BudgetManager.checkBudgetAndNotify(MainActivity.this, r.amount);
@@ -1071,6 +1282,9 @@ public class MainActivity extends Activity {
                 llRemindersList.addView(itemView);
             }
         }
+
+        // 3. Refresh Daily Check-in summary status on Recurring tab
+        refreshDailyCheckinUI();
     }
 
     private void updateWalletPermissionBadge() {
@@ -1118,29 +1332,169 @@ public class MainActivity extends Activity {
     // -------------------- DIALOGS --------------------
 
     private void showAddTransactionDialog(final String defaultType) {
+        showAddTransactionDialog(defaultType, null, null, null, null, 0, null, "MANUAL", false);
+    }
+
+    private void showAddTransactionDialog(
+            final String defaultType,
+            final String customTitle,
+            final String customSubtitle,
+            final String prefillDesc,
+            final String prefillCategory,
+            final double prefillAmount,
+            final String prefillCurrencyCode,
+            final String sourceTag,
+            final boolean isDailyBatchStep) {
+
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
         View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_add_transaction, null);
         builder.setView(dialogView);
         final AlertDialog dialog = builder.create();
 
+        final TextView tvDialogTitle = (TextView) dialogView.findViewById(R.id.tvDialogTitle);
+        final TextView tvDialogSubtitle = (TextView) dialogView.findViewById(R.id.tvDialogSubtitle);
         final RadioButton rbExpense = (RadioButton) dialogView.findViewById(R.id.rbExpense);
         final RadioButton rbIncome = (RadioButton) dialogView.findViewById(R.id.rbIncome);
+        final Spinner spCurrency = (Spinner) dialogView.findViewById(R.id.spTransactionCurrency);
+        final Button btnQuickAddCurrency = (Button) dialogView.findViewById(R.id.btnQuickAddCurrency);
+        final TextView tvAmountLabel = (TextView) dialogView.findViewById(R.id.tvAmountLabel);
         final EditText etAmount = (EditText) dialogView.findViewById(R.id.etAmount);
+        final TextView tvConversionHint = (TextView) dialogView.findViewById(R.id.tvCurrencyConversionHint);
         final EditText etDescription = (EditText) dialogView.findViewById(R.id.etDescription);
         final EditText etCategory = (EditText) dialogView.findViewById(R.id.etCategory);
         final CheckBox cbIsFixed = (CheckBox) dialogView.findViewById(R.id.cbIsFixed);
         Button btnCancel = (Button) dialogView.findViewById(R.id.btnCancelTransaction);
         Button btnSave = (Button) dialogView.findViewById(R.id.btnSaveTransaction);
 
+        if (customTitle != null && !customTitle.isEmpty()) {
+            tvDialogTitle.setText(customTitle);
+        }
+        if (customSubtitle != null && !customSubtitle.isEmpty()) {
+            tvDialogSubtitle.setText(customSubtitle);
+            tvDialogSubtitle.setVisibility(View.VISIBLE);
+        }
         if (Transaction.TYPE_INCOME.equals(defaultType)) {
             rbIncome.setChecked(true);
         } else {
             rbExpense.setChecked(true);
         }
+        if (prefillDesc != null && !prefillDesc.isEmpty()) {
+            etDescription.setText(prefillDesc);
+        }
+        if (prefillCategory != null && !prefillCategory.isEmpty()) {
+            etCategory.setText(prefillCategory);
+        }
+        if (prefillAmount > 0) {
+            etAmount.setText(String.format(Locale.US, "%.2f", prefillAmount));
+        }
+
+        final List<CurrencyItem> currencyList = new ArrayList<>();
+        final ArrayAdapter<CurrencyItem> currencyAdapter = new ArrayAdapter<>(
+                this, android.R.layout.simple_spinner_item, currencyList);
+        currencyAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spCurrency.setAdapter(currencyAdapter);
+
+        final Runnable updateConversionPreview = new Runnable() {
+            @Override
+            public void run() {
+                if (currencyList.isEmpty()) return;
+                int pos = spCurrency.getSelectedItemPosition();
+                if (pos < 0 || pos >= currencyList.size()) pos = 0;
+                CurrencyItem sel = currencyList.get(pos);
+                CurrencyItem defCur = db.getDefaultCurrency();
+                tvAmountLabel.setText("MONTO (" + sel.code + " " + sel.symbol + ")");
+
+                String amtStr = etAmount.getText().toString().trim();
+                if (!defCur.code.equalsIgnoreCase(sel.code)) {
+                    double val = 0;
+                    try {
+                        if (!amtStr.isEmpty()) val = Double.parseDouble(amtStr);
+                    } catch (Exception ignored) {}
+                    if (val > 0) {
+                        double converted = val * sel.exchangeRate;
+                        tvConversionHint.setText(String.format(Locale.getDefault(),
+                                "≈ %s%.2f %s (1 %s = %.2f %s)",
+                                defCur.symbol, converted, defCur.code, sel.code, sel.exchangeRate, defCur.code));
+                    } else {
+                        tvConversionHint.setText(String.format(Locale.getDefault(),
+                                "Tipo de cambio: 1 %s = %.2f %s", sel.code, sel.exchangeRate, defCur.code));
+                    }
+                    tvConversionHint.setVisibility(View.VISIBLE);
+                } else {
+                    tvConversionHint.setVisibility(View.GONE);
+                }
+            }
+        };
+
+        final Runnable reloadCurrencySpinner = new Runnable() {
+            @Override
+            public void run() {
+                currencyList.clear();
+                currencyList.addAll(db.getAllCurrencies());
+                currencyAdapter.notifyDataSetChanged();
+                int targetIndex = 0;
+                String wantedCode = (prefillCurrencyCode != null && !prefillCurrencyCode.isEmpty())
+                        ? prefillCurrencyCode : db.getDefaultCurrency().code;
+                for (int i = 0; i < currencyList.size(); i++) {
+                    if (currencyList.get(i).code.equalsIgnoreCase(wantedCode)) {
+                        targetIndex = i;
+                        break;
+                    }
+                }
+                if (!currencyList.isEmpty()) {
+                    spCurrency.setSelection(targetIndex);
+                }
+                updateConversionPreview.run();
+            }
+        };
+        reloadCurrencySpinner.run();
+
+        spCurrency.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                updateConversionPreview.run();
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {}
+        });
+
+        etAmount.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                updateConversionPreview.run();
+            }
+            @Override public void afterTextChanged(Editable s) {}
+        });
+
+        btnQuickAddCurrency.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showAddEditCurrencyDialog(null, new CurrencySavedListener() {
+                    @Override
+                    public void onCurrencySaved(String savedCode) {
+                        currencyList.clear();
+                        currencyList.addAll(db.getAllCurrencies());
+                        currencyAdapter.notifyDataSetChanged();
+                        for (int i = 0; i < currencyList.size(); i++) {
+                            if (currencyList.get(i).code.equalsIgnoreCase(savedCode)) {
+                                spCurrency.setSelection(i);
+                                break;
+                            }
+                        }
+                        updateConversionPreview.run();
+                    }
+                });
+            }
+        });
 
         btnCancel.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                if (isDailyBatchStep) {
+                    pendingDailyBatchTypes.clear();
+                    dailyBatchTotal = 0;
+                }
                 dialog.dismiss();
             }
         });
@@ -1154,13 +1508,25 @@ public class MainActivity extends Activity {
                     return;
                 }
 
-                double amount;
+                double originalAmount;
                 try {
-                    amount = Double.parseDouble(amountStr);
+                    originalAmount = Double.parseDouble(amountStr);
                 } catch (Exception e) {
                     etAmount.setError("Monto inválido");
                     return;
                 }
+                if (originalAmount <= 0) {
+                    etAmount.setError("El monto debe ser mayor a 0");
+                    return;
+                }
+
+                CurrencyItem selCur = db.getDefaultCurrency();
+                int selPos = spCurrency.getSelectedItemPosition();
+                if (selPos >= 0 && selPos < currencyList.size()) {
+                    selCur = currencyList.get(selPos);
+                }
+                double rate = selCur.exchangeRate > 0 ? selCur.exchangeRate : 1.0;
+                double convertedAmount = originalAmount * rate;
 
                 String type = rbIncome.isChecked() ? Transaction.TYPE_INCOME : Transaction.TYPE_EXPENSE;
                 String desc = etDescription.getText().toString().trim();
@@ -1176,30 +1542,39 @@ public class MainActivity extends Activity {
 
                 Transaction t = new Transaction(
                         type,
-                        amount,
+                        convertedAmount,
                         cat,
                         desc,
                         currentDateTime,
                         currentMonth,
                         isFixed ? 1 : 0,
-                        "MANUAL"
+                        sourceTag != null ? sourceTag : "MANUAL",
+                        selCur.code,
+                        originalAmount,
+                        rate
                 );
 
                 db.insertTransaction(t);
 
                 if (isFixed) {
-                    FixedTransaction ft = new FixedTransaction(desc, type, amount, cat, 1);
+                    FixedTransaction ft = new FixedTransaction(desc, type, originalAmount, cat, 1, selCur.code);
                     ft.lastAppliedMonth = currentMonth;
                     db.insertFixed(ft);
                 }
 
                 if (Transaction.TYPE_EXPENSE.equals(type)) {
-                    BudgetManager.checkBudgetAndNotify(MainActivity.this, amount);
+                    BudgetManager.checkBudgetAndNotify(MainActivity.this, convertedAmount);
                 }
 
                 refreshAllData();
                 dialog.dismiss();
-                Toast.makeText(MainActivity.this, "¡Movimiento guardado con éxito!", Toast.LENGTH_SHORT).show();
+                Toast.makeText(MainActivity.this,
+                        String.format(Locale.getDefault(), "¡Guardado: %s%.2f %s!", selCur.symbol, originalAmount, selCur.code),
+                        Toast.LENGTH_SHORT).show();
+
+                if (isDailyBatchStep && !pendingDailyBatchTypes.isEmpty()) {
+                    openNextDailyBatchItem();
+                }
             }
         });
 
@@ -1307,10 +1682,23 @@ public class MainActivity extends Activity {
 
         final RadioButton rbFixedExpense = (RadioButton) dialogView.findViewById(R.id.rbFixedExpense);
         final EditText etTitle = (EditText) dialogView.findViewById(R.id.etFixedTitle);
+        final Spinner spFixedCurrency = (Spinner) dialogView.findViewById(R.id.spFixedCurrency);
         final EditText etAmount = (EditText) dialogView.findViewById(R.id.etFixedAmount);
         final EditText etDay = (EditText) dialogView.findViewById(R.id.etFixedDay);
         Button btnCancel = (Button) dialogView.findViewById(R.id.btnCancelFixed);
         Button btnSave = (Button) dialogView.findViewById(R.id.btnSaveFixed);
+
+        final List<CurrencyItem> currencyList = db.getAllCurrencies();
+        ArrayAdapter<CurrencyItem> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, currencyList);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spFixedCurrency.setAdapter(adapter);
+        CurrencyItem defCur = db.getDefaultCurrency();
+        for (int i = 0; i < currencyList.size(); i++) {
+            if (currencyList.get(i).code.equalsIgnoreCase(defCur.code)) {
+                spFixedCurrency.setSelection(i);
+                break;
+            }
+        }
 
         btnCancel.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -1346,14 +1734,21 @@ public class MainActivity extends Activity {
                 int day = 1;
                 try {
                     day = Integer.parseInt(dayStr);
+                    if (day < 1) day = 1;
+                    if (day > 31) day = 31;
                 } catch (Exception ignored) {}
 
                 String type = rbFixedExpense.isChecked() ? Transaction.TYPE_EXPENSE : Transaction.TYPE_INCOME;
+                String curCode = db.getDefaultCurrency().code;
+                int selPos = spFixedCurrency.getSelectedItemPosition();
+                if (selPos >= 0 && selPos < currencyList.size()) {
+                    curCode = currencyList.get(selPos).code;
+                }
 
-                FixedTransaction ft = new FixedTransaction(title, type, amount, "Fijo Mensual", day);
+                FixedTransaction ft = new FixedTransaction(title, type, amount, "Fijo Mensual", day, curCode);
                 db.insertFixed(ft);
 
-                // Run check to apply if current month hasn't had it yet
+                // Run check to apply if current month day has been reached
                 FixedTransactionsManager.processMonthlyFixed(MainActivity.this);
 
                 refreshAllData();
@@ -1432,5 +1827,374 @@ public class MainActivity extends Activity {
         });
 
         dialog.show();
+    }
+
+    // -------------------- SETTINGS, CURRENCIES, DAILY CHECK-IN & UBER/TRANSPORT --------------------
+
+    private void refreshSettingsView() {
+        suppressSettingsCheckboxCallbacks = true;
+        if (cbTransportNotifEnabled != null) {
+            cbTransportNotifEnabled.setChecked("1".equals(db.getSetting("transport_notif_enabled", "1")));
+        }
+        suppressSettingsCheckboxCallbacks = false;
+
+        refreshDailyCheckinUI();
+        refreshCurrenciesList();
+    }
+
+    private void refreshDailyCheckinUI() {
+        boolean enabled = "1".equals(db.getSetting("daily_checkin_enabled", "0"));
+        int hour = 21;
+        int minute = 0;
+        try {
+            hour = Integer.parseInt(db.getSetting("daily_checkin_hour", "21"));
+            minute = Integer.parseInt(db.getSetting("daily_checkin_minute", "0"));
+        } catch (Exception ignored) {}
+
+        String timeStr = String.format(Locale.getDefault(), "%02d:%02d", hour, minute);
+
+        suppressSettingsCheckboxCallbacks = true;
+        if (cbDailyCheckinEnabled != null) {
+            cbDailyCheckinEnabled.setChecked(enabled);
+        }
+        suppressSettingsCheckboxCallbacks = false;
+
+        if (tvDailyCheckinTimeStatus != null) {
+            tvDailyCheckinTimeStatus.setText(enabled
+                    ? "✅ Activa todos los días a las " + timeStr
+                    : "⏸️ Desactivada • Hora configurada: " + timeStr);
+        }
+        if (tvRecurringDailyStatus != null) {
+            tvRecurringDailyStatus.setText(enabled
+                    ? "✅ Te preguntaremos cada día a las " + timeStr + " cuántos ingresos o egresos tuviste."
+                    : "⏸️ Desactivada • Toca 'Elegir Hora' para activar la pregunta diaria.");
+        }
+    }
+
+    private void showPickDailyCheckinTimeDialog() {
+        int hour = 21;
+        int minute = 0;
+        try {
+            hour = Integer.parseInt(db.getSetting("daily_checkin_hour", "21"));
+            minute = Integer.parseInt(db.getSetting("daily_checkin_minute", "0"));
+        } catch (Exception ignored) {}
+
+        TimePickerDialog tpd = new TimePickerDialog(this, new TimePickerDialog.OnTimeSetListener() {
+            @Override
+            public void onTimeSet(TimePicker view, int hourOfDay, int minuteOfHour) {
+                db.setSetting("daily_checkin_hour", String.valueOf(hourOfDay));
+                db.setSetting("daily_checkin_minute", String.valueOf(minuteOfHour));
+                db.setSetting("daily_checkin_enabled", "1");
+                ReminderManager.scheduleDailyCheckin(MainActivity.this);
+                refreshDailyCheckinUI();
+
+                String formatted = String.format(Locale.getDefault(), "%02d:%02d", hourOfDay, minuteOfHour);
+                Toast.makeText(MainActivity.this,
+                        "⏰ Pregunta diaria programada todos los días a las " + formatted,
+                        Toast.LENGTH_LONG).show();
+            }
+        }, hour, minute, true);
+        tpd.setTitle("Hora de la pregunta diaria");
+        tpd.show();
+    }
+
+    private void showDailyCheckinDialog() {
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_daily_checkin, null);
+        builder.setView(dialogView);
+        final AlertDialog dialog = builder.create();
+
+        TextView tvSummary = (TextView) dialogView.findViewById(R.id.tvDailyCheckinSummary);
+        final EditText etExpCount = (EditText) dialogView.findViewById(R.id.etDailyExpenseCount);
+        final EditText etIncCount = (EditText) dialogView.findViewById(R.id.etDailyIncomeCount);
+        Button btnStartBatch = (Button) dialogView.findViewById(R.id.btnStartDailyBatch);
+        Button btnQuickExp = (Button) dialogView.findViewById(R.id.btnDailyQuickExpense);
+        Button btnQuickInc = (Button) dialogView.findViewById(R.id.btnDailyQuickIncome);
+        Button btnClose = (Button) dialogView.findViewById(R.id.btnCloseDailyCheckin);
+
+        int todayInc = db.getTodayCountByType(Transaction.TYPE_INCOME);
+        int todayExp = db.getTodayCountByType(Transaction.TYPE_EXPENSE);
+        double todayIncAmt = db.getTodayTotalByType(Transaction.TYPE_INCOME);
+        double todayExpAmt = db.getTodayTotalByType(Transaction.TYPE_EXPENSE);
+
+        tvSummary.setText(String.format(Locale.getDefault(),
+                "Hoy llevas:\n• %d ingresos (%s)\n• %d egresos (%s)",
+                todayInc, db.formatBaseMoney(todayIncAmt),
+                todayExp, db.formatBaseMoney(todayExpAmt)));
+
+        btnStartBatch.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                int expN = 0;
+                int incN = 0;
+                try {
+                    String s = etExpCount.getText().toString().trim();
+                    if (!s.isEmpty()) expN = Integer.parseInt(s);
+                } catch (Exception ignored) {}
+                try {
+                    String s = etIncCount.getText().toString().trim();
+                    if (!s.isEmpty()) incN = Integer.parseInt(s);
+                } catch (Exception ignored) {}
+
+                if (expN < 0) expN = 0;
+                if (incN < 0) incN = 0;
+                if (expN > 20) expN = 20;
+                if (incN > 20) incN = 20;
+
+                if (expN == 0 && incN == 0) {
+                    dialog.dismiss();
+                    Toast.makeText(MainActivity.this, "¡Perfecto! Día al corriente.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+
+                pendingDailyBatchTypes.clear();
+                for (int i = 0; i < expN; i++) {
+                    pendingDailyBatchTypes.add(Transaction.TYPE_EXPENSE);
+                }
+                for (int i = 0; i < incN; i++) {
+                    pendingDailyBatchTypes.add(Transaction.TYPE_INCOME);
+                }
+                dailyBatchTotal = pendingDailyBatchTypes.size();
+                dialog.dismiss();
+                openNextDailyBatchItem();
+            }
+        });
+
+        btnQuickExp.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+                showAddTransactionDialog(Transaction.TYPE_EXPENSE, "▼ Registrar Egreso del Día", null, null, "General", 0, null, "DAILY_CHECKIN", false);
+            }
+        });
+
+        btnQuickInc.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+                showAddTransactionDialog(Transaction.TYPE_INCOME, "▲ Registrar Ingreso del Día", null, null, "General", 0, null, "DAILY_CHECKIN", false);
+            }
+        });
+
+        btnClose.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+            }
+        });
+
+        dialog.show();
+    }
+
+    private void openNextDailyBatchItem() {
+        if (pendingDailyBatchTypes.isEmpty()) return;
+        String nextType = pendingDailyBatchTypes.remove(0);
+        int currentStep = dailyBatchTotal - pendingDailyBatchTypes.size();
+        boolean isExpense = Transaction.TYPE_EXPENSE.equals(nextType);
+
+        String title = (isExpense ? "▼ Egreso del Día" : "▲ Ingreso del Día")
+                + " (" + currentStep + " de " + dailyBatchTotal + ")";
+        String subtitle = "Registro diario: paso " + currentStep + " de " + dailyBatchTotal
+                + ". Elige la moneda e ingresa el monto.";
+
+        showAddTransactionDialog(
+                nextType,
+                title,
+                subtitle,
+                null,
+                "General",
+                0,
+                null,
+                "DAILY_CHECKIN",
+                true
+        );
+    }
+
+    private void refreshCurrenciesList() {
+        if (llCurrenciesList == null) return;
+        llCurrenciesList.removeAllViews();
+
+        List<CurrencyItem> list = db.getAllCurrencies();
+        CurrencyItem defCur = db.getDefaultCurrency();
+        LayoutInflater inflater = LayoutInflater.from(this);
+
+        for (final CurrencyItem cur : list) {
+            View itemView = inflater.inflate(R.layout.item_currency, llCurrenciesList, false);
+            TextView tvBadge = (TextView) itemView.findViewById(R.id.tvCurrencyBadge);
+            TextView tvTitle = (TextView) itemView.findViewById(R.id.tvCurrencyItemTitle);
+            TextView tvRate = (TextView) itemView.findViewById(R.id.tvCurrencyItemRate);
+            Button btnEdit = (Button) itemView.findViewById(R.id.btnEditCurrency);
+            Button btnDelete = (Button) itemView.findViewById(R.id.btnDeleteCurrency);
+
+            tvBadge.setText(cur.code);
+            tvBadge.setBackgroundResource(cur.isDefault == 1 ? R.drawable.bg_button_income : R.drawable.bg_button_primary);
+            tvTitle.setText(cur.name + " (" + cur.symbol + ")");
+
+            if (cur.isDefault == 1) {
+                tvRate.setText("★ Moneda principal (1.00)");
+                btnDelete.setVisibility(View.INVISIBLE);
+            } else {
+                tvRate.setText(String.format(Locale.getDefault(),
+                        "1 %s = %.2f %s", cur.code, cur.exchangeRate, defCur.code));
+                btnDelete.setVisibility(View.VISIBLE);
+            }
+
+            btnEdit.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showAddEditCurrencyDialog(cur, null);
+                }
+            });
+
+            btnDelete.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (db.deleteCurrency(cur.id)) {
+                        refreshCurrenciesList();
+                        Toast.makeText(MainActivity.this, "Moneda " + cur.code + " eliminada", Toast.LENGTH_SHORT).show();
+                    } else {
+                        Toast.makeText(MainActivity.this, "No se puede eliminar la moneda principal", Toast.LENGTH_SHORT).show();
+                    }
+                }
+            });
+
+            llCurrenciesList.addView(itemView);
+        }
+    }
+
+    private interface CurrencySavedListener {
+        void onCurrencySaved(String savedCode);
+    }
+
+    private void showAddEditCurrencyDialog(final CurrencyItem existing, final CurrencySavedListener onSavedCallback) {
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_add_currency, null);
+        builder.setView(dialogView);
+        final AlertDialog dialog = builder.create();
+
+        TextView tvTitle = (TextView) dialogView.findViewById(R.id.tvCurrencyDialogTitle);
+        final EditText etCode = (EditText) dialogView.findViewById(R.id.etCurrencyCode);
+        final EditText etSymbol = (EditText) dialogView.findViewById(R.id.etCurrencySymbol);
+        final EditText etName = (EditText) dialogView.findViewById(R.id.etCurrencyName);
+        TextView tvRateLabel = (TextView) dialogView.findViewById(R.id.tvCurrencyRateLabel);
+        final EditText etRate = (EditText) dialogView.findViewById(R.id.etCurrencyRate);
+        final CheckBox cbDefault = (CheckBox) dialogView.findViewById(R.id.cbCurrencyDefault);
+        Button btnCancel = (Button) dialogView.findViewById(R.id.btnCancelCurrency);
+        Button btnSave = (Button) dialogView.findViewById(R.id.btnSaveCurrency);
+
+        CurrencyItem defCur = db.getDefaultCurrency();
+        tvRateLabel.setText("TIPO DE CAMBIO (1 unidad = ¿cuánto en " + defCur.code + "?)");
+
+        if (existing != null) {
+            tvTitle.setText("💱 Editar Moneda: " + existing.code);
+            etCode.setText(existing.code);
+            etCode.setEnabled(false);
+            etSymbol.setText(existing.symbol);
+            etName.setText(existing.name);
+            etRate.setText(String.valueOf(existing.exchangeRate));
+            cbDefault.setChecked(existing.isDefault == 1);
+        }
+
+        btnCancel.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+            }
+        });
+
+        btnSave.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String code = etCode.getText().toString().trim().toUpperCase(Locale.getDefault());
+                String symbol = etSymbol.getText().toString().trim();
+                String name = etName.getText().toString().trim();
+                String rateStr = etRate.getText().toString().trim();
+
+                if (code.isEmpty()) {
+                    etCode.setError("Ingresa el código (ej. USD)");
+                    return;
+                }
+                if (symbol.isEmpty()) symbol = "$";
+                if (name.isEmpty()) name = code;
+
+                double rate = 1.0;
+                if (!rateStr.isEmpty()) {
+                    try {
+                        rate = Double.parseDouble(rateStr);
+                    } catch (Exception e) {
+                        etRate.setError("Valor inválido");
+                        return;
+                    }
+                }
+                if (rate <= 0) {
+                    etRate.setError("Debe ser mayor a 0");
+                    return;
+                }
+
+                boolean makeDefault = cbDefault.isChecked();
+                CurrencyItem item = new CurrencyItem(code, symbol, name, makeDefault ? 1.0 : rate, makeDefault ? 1 : 0);
+                db.insertOrUpdateCurrency(item);
+
+                refreshCurrenciesList();
+                refreshAllData();
+                if (onSavedCallback != null) {
+                    onSavedCallback.onCurrencySaved(code);
+                }
+                dialog.dismiss();
+                Toast.makeText(MainActivity.this, "Moneda " + code + " guardada", Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        dialog.show();
+    }
+
+    private void showSimulateTransportDialog() {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(40, 24, 40, 12);
+
+        TextView tvInfo = new TextView(this);
+        tvInfo.setText("Simula una notificación de Uber, DiDi o Cabify para probar la alerta que te pregunta cuánto gastaste en transporte:");
+        tvInfo.setTextSize(12);
+        layout.addView(tvInfo);
+
+        final EditText etApp = new EditText(this);
+        etApp.setHint("App de transporte (ej. Uber, DiDi, Cabify)");
+        etApp.setText("Uber");
+        layout.addView(etApp);
+
+        final EditText etAmountOpt = new EditText(this);
+        etAmountOpt.setHint("Monto opcional en la notificación (deja vacío para preguntar)");
+        etAmountOpt.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        layout.addView(etAmountOpt);
+
+        new AlertDialog.Builder(this)
+                .setTitle("🚗 Simular Notificación de Transporte")
+                .setView(layout)
+                .setPositiveButton("Enviar Notificación", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        String app = etApp.getText().toString().trim();
+                        if (app.isEmpty()) app = "Uber";
+                        String amt = etAmountOpt.getText().toString().trim();
+                        String msg = amt.isEmpty()
+                                ? app + ": ¡Gracias por viajar con nosotros! Llegaste a tu destino."
+                                : app + ": Tu viaje ha finalizado. Total: $" + amt;
+
+                        WalletNotificationService.processTransportNotification(
+                                MainActivity.this,
+                                app,
+                                app + " - Viaje finalizado",
+                                msg,
+                                msg,
+                                true
+                        );
+                        Toast.makeText(MainActivity.this,
+                                "🚗 ¡Notificación de " + app + " enviada! Tócala en la barra para registrar el gasto.",
+                                Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
     }
 }
