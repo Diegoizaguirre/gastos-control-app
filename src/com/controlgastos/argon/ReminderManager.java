@@ -17,19 +17,10 @@ public class ReminderManager {
     private static final int DAILY_CHECKIN_REQUEST_CODE = 90001;
 
     private static void setAlarmSafe(AlarmManager am, long triggerTime, PendingIntent pi) {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, pi);
-            } else {
-                am.setExact(AlarmManager.RTC_WAKEUP, triggerTime, pi);
-            }
-        } catch (SecurityException se) {
-            // Android 12+ fallback if SCHEDULE_EXACT_ALARM is not granted
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, pi);
-            } else {
-                am.set(AlarmManager.RTC_WAKEUP, triggerTime, pi);
-            }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, pi);
+        } else {
+            am.set(AlarmManager.RTC_WAKEUP, triggerTime, pi);
         }
     }
 

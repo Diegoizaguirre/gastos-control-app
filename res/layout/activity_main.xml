@@ -1164,7 +1164,7 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
-                <!-- Wallet & Transport Settings -->
+                <!-- Wallet, Transport & Shopping Settings -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -1175,7 +1175,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="💳 GOOGLE WALLET Y TRANSPORTE (UBER / DIDI)"
+                        android:text="💳 WALLET, TRANSPORTE Y COMPRAS"
                         android:textColor="@color/argon_primary"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -1183,7 +1183,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Detecta pagos de Google Wallet y notificaciones de apps de transporte (Uber, DiDi, Cabify, inDrive, Lyft) para enviarte una notificación preguntando cuánto gastaste en tu viaje."
+                        android:text="Detecta pagos de Google Wallet y notificaciones de apps de transporte, delivery y compras (Uber, DiDi, Cabify, PedidosYa, Rappi, Uber Eats, Mercado Libre, Mercado Pago, Amazon, SHEIN, Temu, PayPal, etc.) filtrando promociones."
                         android:textColor="@color/argon_text_body"
                         android:textSize="12sp"
                         android:layout_marginTop="6dp" />
@@ -1192,11 +1192,21 @@
                         android:id="@+id/cbTransportNotifEnabled"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Detectar notificaciones de Uber / transporte y preguntar cuánto gasté"
+                        android:text="Transporte (Uber, DiDi, Cabify, inDrive, Lyft, Yango)"
                         android:checked="true"
                         android:textColor="@color/argon_text_title"
                         android:textSize="12sp"
                         android:layout_marginTop="8dp" />
+
+                    <CheckBox
+                        android:id="@+id/cbShoppingNotifEnabled"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Delivery y Compras (PedidosYa, Rappi, Uber Eats, Mercado Libre, Amazon, SHEIN, Temu...)"
+                        android:checked="true"
+                        android:textColor="@color/argon_text_title"
+                        android:textSize="12sp"
+                        android:layout_marginTop="4dp" />
 
                     <Button
                         android:id="@+id/btnSettingsOpenAccess"
@@ -1230,12 +1240,22 @@
                             android:layout_width="0dp"
                             android:layout_height="40dp"
                             android:layout_weight="1"
-                            android:text="🚗 Simular Uber"
+                            android:text="🍔 Simular App"
                             android:textColor="@color/argon_primary"
                             android:background="@drawable/bg_card"
                             android:textSize="11sp"
                             android:layout_marginLeft="4dp" />
                     </LinearLayout>
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="🛡️ Privacidad: Esta app es 100% offline (no tiene permiso de Internet) y solo lee la lista cerrada de apps de pagos, transporte y compras; nunca lee WhatsApp, SMS ni correos. En Android 13+, si aparece 'Ajuste restringido' al instalar por APK, entra a Ajustes del teléfono → Apps → Control de gastos → menú (⋮) → Permitir ajustes restringidos."
+                        android:textColor="@color/argon_text_muted"
+                        android:textSize="11sp"
+                        android:background="@drawable/bg_badge"
+                        android:padding="10dp"
+                        android:layout_marginTop="10dp" />
                 </LinearLayout>
 
                 <!-- Daily Check-in Notification Settings -->

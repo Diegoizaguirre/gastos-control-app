@@ -91,6 +91,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         db.execSQL("INSERT OR REPLACE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('monthly_expense_limit', '0');");
         db.execSQL("INSERT OR REPLACE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('currency_symbol', '$');");
         db.execSQL("INSERT OR REPLACE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('transport_notif_enabled', '1');");
+        db.execSQL("INSERT OR REPLACE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('shopping_notif_enabled', '1');");
         db.execSQL("INSERT OR REPLACE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('daily_checkin_enabled', '0');");
         db.execSQL("INSERT OR REPLACE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('daily_checkin_hour', '21');");
         db.execSQL("INSERT OR REPLACE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('daily_checkin_minute', '0');");

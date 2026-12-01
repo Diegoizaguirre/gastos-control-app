@@ -3,14 +3,12 @@ package com.controlgastos.argon;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.TimePickerDialog;
-import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
@@ -96,7 +94,7 @@ public class MainActivity extends Activity {
 
     // Settings Views
     private Button btnSettingsOpenAccess, btnSettingsSimulateTest, btnSettingsSimulateTransport, btnSettingsSetLimit;
-    private CheckBox cbTransportNotifEnabled, cbDailyCheckinEnabled;
+    private CheckBox cbTransportNotifEnabled, cbShoppingNotifEnabled, cbDailyCheckinEnabled;
     private TextView tvDailyCheckinTimeStatus;
     private Button btnPickDailyCheckinTime, btnTestDailyCheckin, btnAddCurrency;
     private LinearLayout llCurrenciesList;
@@ -106,13 +104,14 @@ public class MainActivity extends Activity {
     private final List<String> pendingDailyBatchTypes = new ArrayList<>();
     private int dailyBatchTotal = 0;
 
-    // Broadcast receiver for live wallet transactions
-    private final BroadcastReceiver updateReceiver = new BroadcastReceiver() {
-        @Override
-        public void onReceive(Context context, Intent intent) {
-            refreshAllData();
-        }
-    };
+    // Safe in-process listener for live wallet transactions
+    private final WalletNotificationService.OnTransactionAddedListener walletTransactionListener =
+            new WalletNotificationService.OnTransactionAddedListener() {
+                @Override
+                public void onTransactionAdded() {
+                    refreshAllData();
+                }
+            };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -143,14 +142,13 @@ public class MainActivity extends Activity {
         // Reschedule reminders & daily check-in
         ReminderManager.rescheduleAll(this);
 
-        // Register update receiver
-        IntentFilter filter = new IntentFilter(WalletNotificationService.ACTION_TRANSACTION_ADDED);
-        registerReceiver(updateReceiver, filter);
+        // Register in-process listener (no global broadcast)
+        WalletNotificationService.setOnTransactionAddedListener(walletTransactionListener);
 
         refreshAllData();
         refreshSettingsView();
 
-        // Handle actions coming from notifications (Uber/Transport prompt or Daily Check-in)
+        // Handle actions coming from notifications (Uber/PedidosYa/Shopping prompt or Daily Check-in)
         handleIncomingIntent(getIntent());
     }
 
@@ -169,25 +167,36 @@ public class MainActivity extends Activity {
         // Clear extra so it doesn't re-trigger on resume
         intent.removeExtra(WalletNotificationService.EXTRA_OPEN_ACTION);
 
-        if (WalletNotificationService.ACTION_TRANSPORT_EXPENSE.equals(action)) {
+        if (WalletNotificationService.ACTION_APP_EXPENSE_PROMPT.equals(action)) {
             String appName = intent.getStringExtra(WalletNotificationService.EXTRA_PREFILL_APP);
             String desc = intent.getStringExtra(WalletNotificationService.EXTRA_PREFILL_DESC);
             String cat = intent.getStringExtra(WalletNotificationService.EXTRA_PREFILL_CATEGORY);
+            String kind = intent.getStringExtra(WalletNotificationService.EXTRA_PREFILL_KIND);
             double amt = intent.getDoubleExtra(WalletNotificationService.EXTRA_PREFILL_AMOUNT, 0);
             String curCode = intent.getStringExtra(WalletNotificationService.EXTRA_PREFILL_CURRENCY);
-            if (appName == null || appName.isEmpty()) appName = "Transporte";
-            if (desc == null || desc.isEmpty()) desc = "Viaje en " + appName;
-            if (cat == null || cat.isEmpty()) cat = "Transporte";
+            if (appName == null || appName.isEmpty()) appName = "Compra";
+            if (desc == null || desc.isEmpty()) desc = "Gasto en " + appName;
+            if (cat == null || cat.isEmpty()) cat = "Compras";
+
+            String iconPrefix = "🛍️";
+            String sourceTag = "SHOPPING_NOTIF";
+            if (WalletNotificationService.KIND_TRANSPORT.equals(kind)) {
+                iconPrefix = "🚗";
+                sourceTag = "TRANSPORT_NOTIF";
+            } else if (WalletNotificationService.KIND_DELIVERY.equals(kind)) {
+                iconPrefix = "🍔";
+                sourceTag = "DELIVERY_NOTIF";
+            }
 
             showAddTransactionDialog(
                     Transaction.TYPE_EXPENSE,
-                    "🚗 ¿Cuánto gastaste en " + appName + "?",
-                    "Se detectó una notificación de " + appName + ". Ingresa el monto de tu viaje y selecciona la moneda.",
+                    iconPrefix + " ¿Cuánto gastaste en " + appName + "?",
+                    "Se detectó una notificación de " + appName + ". Confirma o ingresa el monto y elige la moneda.",
                     desc,
                     cat,
                     amt,
                     curCode,
-                    "TRANSPORT_NOTIF",
+                    sourceTag,
                     false
             );
         } else if (ReminderReceiver.ACTION_DAILY_CHECKIN.equals(action)) {
@@ -209,9 +218,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        try {
-            unregisterReceiver(updateReceiver);
-        } catch (Exception ignored) {}
+        WalletNotificationService.setOnTransactionAddedListener(null);
     }
 
     private void initViews() {
@@ -297,6 +304,7 @@ public class MainActivity extends Activity {
         btnSettingsSimulateTransport = (Button) findViewById(R.id.btnSettingsSimulateTransport);
         btnSettingsSetLimit = (Button) findViewById(R.id.btnSettingsSetLimit);
         cbTransportNotifEnabled = (CheckBox) findViewById(R.id.cbTransportNotifEnabled);
+        cbShoppingNotifEnabled = (CheckBox) findViewById(R.id.cbShoppingNotifEnabled);
         cbDailyCheckinEnabled = (CheckBox) findViewById(R.id.cbDailyCheckinEnabled);
         tvDailyCheckinTimeStatus = (TextView) findViewById(R.id.tvDailyCheckinTimeStatus);
         btnPickDailyCheckinTime = (Button) findViewById(R.id.btnPickDailyCheckinTime);
@@ -552,7 +560,7 @@ public class MainActivity extends Activity {
             }
         });
 
-        // Transport (Uber/DiDi) settings & simulator
+        // Transport & Shopping/Delivery settings & simulator
         cbTransportNotifEnabled.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
@@ -560,6 +568,17 @@ public class MainActivity extends Activity {
                 db.setSetting("transport_notif_enabled", isChecked ? "1" : "0");
                 Toast.makeText(MainActivity.this,
                         isChecked ? "Detección de Uber/transporte activada" : "Detección de Uber/transporte desactivada",
+                        Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        cbShoppingNotifEnabled.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                if (suppressSettingsCheckboxCallbacks) return;
+                db.setSetting("shopping_notif_enabled", isChecked ? "1" : "0");
+                Toast.makeText(MainActivity.this,
+                        isChecked ? "Detección de PedidosYa/compras activada" : "Detección de PedidosYa/compras desactivada",
                         Toast.LENGTH_SHORT).show();
             }
         });
@@ -1095,6 +1114,12 @@ public class MainActivity extends Activity {
             tvIcon.setBackgroundResource(R.drawable.bg_button_primary);
         } else if ("TRANSPORT_NOTIF".equals(t.source)) {
             tvIcon.setText("🚗");
+            tvIcon.setBackgroundResource(R.drawable.bg_button_expense);
+        } else if ("DELIVERY_NOTIF".equals(t.source)) {
+            tvIcon.setText("🍔");
+            tvIcon.setBackgroundResource(R.drawable.bg_button_expense);
+        } else if ("SHOPPING_NOTIF".equals(t.source)) {
+            tvIcon.setText("🛍️");
             tvIcon.setBackgroundResource(R.drawable.bg_button_expense);
         }
 
@@ -1836,6 +1861,9 @@ public class MainActivity extends Activity {
         if (cbTransportNotifEnabled != null) {
             cbTransportNotifEnabled.setChecked("1".equals(db.getSetting("transport_notif_enabled", "1")));
         }
+        if (cbShoppingNotifEnabled != null) {
+            cbShoppingNotifEnabled.setChecked("1".equals(db.getSetting("shopping_notif_enabled", "1")));
+        }
         suppressSettingsCheckboxCallbacks = false;
 
         refreshDailyCheckinUI();
@@ -2154,14 +2182,23 @@ public class MainActivity extends Activity {
         layout.setPadding(40, 24, 40, 12);
 
         TextView tvInfo = new TextView(this);
-        tvInfo.setText("Simula una notificación de Uber, DiDi o Cabify para probar la alerta que te pregunta cuánto gastaste en transporte:");
+        tvInfo.setText("Simula una notificación de transporte, delivery o compras (PedidosYa, Uber, Rappi, Mercado Libre, Amazon...) para probar la alerta:");
         tvInfo.setTextSize(12);
         layout.addView(tvInfo);
 
-        final EditText etApp = new EditText(this);
-        etApp.setHint("App de transporte (ej. Uber, DiDi, Cabify)");
-        etApp.setText("Uber");
-        layout.addView(etApp);
+        final Spinner spKind = new Spinner(this);
+        final String[] presets = new String[]{
+                "🍔 PedidosYa (Comida / Delivery)",
+                "🚗 Uber (Transporte)",
+                "🍔 Rappi (Comida / Delivery)",
+                "🛍️ Mercado Libre (Compras)",
+                "🛍️ Amazon (Compras)",
+                "🛍️ SHEIN (Compras)"
+        };
+        ArrayAdapter<String> presetAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, presets);
+        presetAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spKind.setAdapter(presetAdapter);
+        layout.addView(spKind);
 
         final EditText etAmountOpt = new EditText(this);
         etAmountOpt.setHint("Monto opcional en la notificación (deja vacío para preguntar)");
@@ -2169,28 +2206,58 @@ public class MainActivity extends Activity {
         layout.addView(etAmountOpt);
 
         new AlertDialog.Builder(this)
-                .setTitle("🚗 Simular Notificación de Transporte")
+                .setTitle("🍔 Simular Notificación de App")
                 .setView(layout)
                 .setPositiveButton("Enviar Notificación", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
-                        String app = etApp.getText().toString().trim();
-                        if (app.isEmpty()) app = "Uber";
-                        String amt = etAmountOpt.getText().toString().trim();
-                        String msg = amt.isEmpty()
-                                ? app + ": ¡Gracias por viajar con nosotros! Llegaste a tu destino."
-                                : app + ": Tu viaje ha finalizado. Total: $" + amt;
+                        int idx = spKind.getSelectedItemPosition();
+                        String app = "PedidosYa";
+                        String kind = WalletNotificationService.KIND_DELIVERY;
+                        if (idx == 1) {
+                            app = "Uber";
+                            kind = WalletNotificationService.KIND_TRANSPORT;
+                        } else if (idx == 2) {
+                            app = "Rappi";
+                            kind = WalletNotificationService.KIND_DELIVERY;
+                        } else if (idx == 3) {
+                            app = "Mercado Libre";
+                            kind = WalletNotificationService.KIND_SHOPPING;
+                        } else if (idx == 4) {
+                            app = "Amazon";
+                            kind = WalletNotificationService.KIND_SHOPPING;
+                        } else if (idx == 5) {
+                            app = "SHEIN";
+                            kind = WalletNotificationService.KIND_SHOPPING;
+                        }
 
-                        WalletNotificationService.processTransportNotification(
+                        String amt = etAmountOpt.getText().toString().trim();
+                        String msg;
+                        if (WalletNotificationService.KIND_TRANSPORT.equals(kind)) {
+                            msg = amt.isEmpty()
+                                    ? app + ": ¡Gracias por viajar con nosotros! Llegaste a tu destino."
+                                    : app + ": Tu viaje ha finalizado. Total: $" + amt;
+                        } else if (WalletNotificationService.KIND_DELIVERY.equals(kind)) {
+                            msg = amt.isEmpty()
+                                    ? app + ": ¡Pedido confirmado! El restaurante está preparando tu pedido."
+                                    : app + ": Pedido confirmado. Total pagado: $" + amt;
+                        } else {
+                            msg = amt.isEmpty()
+                                    ? app + ": ¡Compra aprobada! Estamos preparando tu envío."
+                                    : app + ": Compra confirmada por $" + amt;
+                        }
+
+                        WalletNotificationService.processAppExpensePrompt(
                                 MainActivity.this,
                                 app,
-                                app + " - Viaje finalizado",
+                                kind,
+                                app,
                                 msg,
                                 msg,
                                 true
                         );
                         Toast.makeText(MainActivity.this,
-                                "🚗 ¡Notificación de " + app + " enviada! Tócala en la barra para registrar el gasto.",
+                                "🔔 ¡Notificación de " + app + " enviada! Tócala en la barra para registrar el gasto.",
                                 Toast.LENGTH_LONG).show();
                     }
                 })
