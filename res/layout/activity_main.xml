@@ -58,6 +58,18 @@
                     android:layout_marginRight="8dp" />
 
                 <Button
+                    android:id="@+id/tabAccounts"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:text="Cuentas &amp; Tarjetas"
+                    android:textSize="12sp"
+                    android:textColor="#5E72E4"
+                    android:background="@drawable/bg_card"
+                    android:paddingLeft="14dp"
+                    android:paddingRight="14dp"
+                    android:layout_marginRight="8dp" />
+
+                <Button
                     android:id="@+id/tabHistory"
                     android:layout_width="wrap_content"
                     android:layout_height="38dp"
@@ -166,6 +178,15 @@
                         android:textSize="32sp"
                         android:textStyle="bold"
                         android:layout_marginTop="4dp" />
+
+                    <TextView
+                        android:id="@+id/tvLiquidVsDebtSummary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Liquidez en cuentas: $0.00 • Deuda tarjetas: $0.00"
+                        android:textColor="@color/argon_text_body"
+                        android:textSize="11sp"
+                        android:layout_marginTop="3dp" />
 
                     <TextView
                         android:id="@+id/tvOtherBaseBalancesBanner"
@@ -392,27 +413,41 @@
                     <Button
                         android:id="@+id/btnQuickExpense"
                         android:layout_width="0dp"
-                        android:layout_height="48dp"
+                        android:layout_height="46dp"
                         android:layout_weight="1"
-                        android:text="— REGISTRAR GASTO"
-                        android:textSize="12sp"
+                        android:text="— GASTO"
+                        android:textSize="11sp"
                         android:textStyle="bold"
                         android:textColor="#FFFFFF"
                         android:background="@drawable/bg_button_expense"
-                        android:layout_marginRight="6dp"
+                        android:layout_marginRight="4dp"
                         android:elevation="2dp" />
 
                     <Button
                         android:id="@+id/btnQuickIncome"
                         android:layout_width="0dp"
-                        android:layout_height="48dp"
+                        android:layout_height="46dp"
                         android:layout_weight="1"
-                        android:text="+ REGISTRAR INGRESO"
-                        android:textSize="12sp"
+                        android:text="+ INGRESO"
+                        android:textSize="11sp"
                         android:textStyle="bold"
                         android:textColor="#FFFFFF"
                         android:background="@drawable/bg_button_income"
-                        android:layout_marginLeft="6dp"
+                        android:layout_marginLeft="4dp"
+                        android:layout_marginRight="4dp"
+                        android:elevation="2dp" />
+
+                    <Button
+                        android:id="@+id/btnQuickTransfer"
+                        android:layout_width="0dp"
+                        android:layout_height="46dp"
+                        android:layout_weight="1"
+                        android:text="⇄ TRANSFERIR"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:textColor="#FFFFFF"
+                        android:background="@drawable/bg_button_primary"
+                        android:layout_marginLeft="4dp"
                         android:elevation="2dp" />
                 </LinearLayout>
 
@@ -483,6 +518,158 @@
                     android:background="@drawable/bg_card"
                     android:visibility="gone" />
 
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- ==================== TAB CUENTAS & TARJETAS ==================== -->
+        <ScrollView
+            android:id="@+id/viewTabAccounts"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:padding="16dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <!-- Net Worth Summary Card -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp"
+                    android:elevation="3dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="PATRIMONIO NETO (ACTIVOS − DEUDA TARJETAS)"
+                        android:textColor="@color/argon_text_muted"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvAccountsNetWorth"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Q0.00 GTQ"
+                        android:textColor="@color/argon_primary"
+                        android:textSize="26sp"
+                        android:textStyle="bold"
+                        android:layout_marginTop="4dp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:layout_marginTop="10dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_card_income"
+                            android:padding="10dp"
+                            android:orientation="vertical"
+                            android:layout_marginRight="4dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="ACTIVOS LÍQUIDOS"
+                                android:textColor="@color/argon_success"
+                                android:textSize="9sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvAccountsLiquidTotal"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Q0.00"
+                                android:textColor="@color/argon_success"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_card_expense"
+                            android:padding="10dp"
+                            android:orientation="vertical"
+                            android:layout_marginLeft="4dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="DEUDA TARJETAS (PASIVO)"
+                                android:textColor="@color/argon_danger"
+                                android:textSize="9sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvAccountsCardDebtTotal"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Q0.00"
+                                android:textColor="@color/argon_danger"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Account Actions -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:layout_marginTop="12dp">
+
+                    <Button
+                        android:id="@+id/btnAddAccount"
+                        android:layout_width="0dp"
+                        android:layout_height="42dp"
+                        android:layout_weight="1"
+                        android:text="+ Cuenta / Tarjeta"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:textColor="#FFFFFF"
+                        android:background="@drawable/bg_button_primary"
+                        android:layout_marginRight="6dp" />
+
+                    <Button
+                        android:id="@+id/btnNewTransfer"
+                        android:layout_width="0dp"
+                        android:layout_height="42dp"
+                        android:layout_weight="1"
+                        android:text="⇄ Transferir / Pagar"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:textColor="#FFFFFF"
+                        android:background="@drawable/bg_button_income"
+                        android:layout_marginLeft="6dp" />
+                </LinearLayout>
+
+                <CheckBox
+                    android:id="@+id/cbShowArchivedAccounts"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Mostrar cuentas archivadas"
+                    android:textColor="@color/argon_text_muted"
+                    android:textSize="12sp"
+                    android:layout_marginTop="8dp"
+                    android:layout_marginBottom="6dp" />
+
+                <LinearLayout
+                    android:id="@+id/llAccountsList"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
             </LinearLayout>
         </ScrollView>
 
@@ -673,6 +860,18 @@
                         android:layout_marginRight="6dp" />
 
                     <Button
+                        android:id="@+id/btnFilterTransfers"
+                        android:layout_width="wrap_content"
+                        android:layout_height="32dp"
+                        android:text="Transferencias"
+                        android:textSize="11sp"
+                        android:textColor="@color/argon_text_body"
+                        android:background="@drawable/bg_card"
+                        android:paddingLeft="12dp"
+                        android:paddingRight="12dp"
+                        android:layout_marginRight="6dp" />
+
+                    <Button
                         android:id="@+id/btnFilterWallet"
                         android:layout_width="wrap_content"
                         android:layout_height="32dp"
@@ -853,6 +1052,37 @@
                     android:textSize="20sp"
                     android:textStyle="bold"
                     android:textColor="@color/argon_danger" />
+            </LinearLayout>
+
+            <!-- Custom Categories & Subcategories Toolbar -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginTop="8dp">
+
+                <Button
+                    android:id="@+id/btnAddCustomCategory"
+                    android:layout_width="0dp"
+                    android:layout_height="36dp"
+                    android:layout_weight="1"
+                    android:text="+ Nueva Categoría / Subcat."
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:textColor="#FFFFFF"
+                    android:background="@drawable/bg_button_primary"
+                    android:layout_marginRight="6dp" />
+
+                <Button
+                    android:id="@+id/btnManageCategories"
+                    android:layout_width="0dp"
+                    android:layout_height="36dp"
+                    android:layout_weight="1"
+                    android:text="🗂️ Gestionar / Archivar"
+                    android:textSize="10sp"
+                    android:textColor="@color/argon_primary"
+                    android:background="@drawable/bg_card"
+                    android:layout_marginLeft="6dp" />
             </LinearLayout>
 
             <!-- Grouped Categories List -->
@@ -1498,6 +1728,58 @@
 
                     <LinearLayout
                         android:id="@+id/llCurrenciesList"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:layout_marginTop="10dp" />
+                </LinearLayout>
+
+                <!-- Merchant Rules Management Card -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp"
+                    android:layout_marginTop="14dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="🧠 REGLAS LOCALES COMERCIO → CATEGORÍA / CUENTA"
+                            android:textColor="@color/argon_primary"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
+
+                        <Button
+                            android:id="@+id/btnAddMerchantRule"
+                            android:layout_width="wrap_content"
+                            android:layout_height="32dp"
+                            android:text="+ Regla"
+                            android:textSize="11sp"
+                            android:textColor="#FFFFFF"
+                            android:background="@drawable/bg_button_primary"
+                            android:paddingLeft="12dp"
+                            android:paddingRight="12dp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Asocia comercios (ej. Supermercado La Torre, Uber, PedidosYa) a una categoría y cuenta/tarjeta preferida. Funciona 100% offline y aprende de tus correcciones."
+                        android:textColor="@color/argon_text_body"
+                        android:textSize="12sp"
+                        android:layout_marginTop="6dp" />
+
+                    <LinearLayout
+                        android:id="@+id/llMerchantRulesList"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"

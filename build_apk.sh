@@ -54,11 +54,12 @@ java -jar "$APKSIGNER_JAR" sign \
     bin/app.aligned.apk
 
 cp -f ControlDeGastos.apk GastosControlArgon.apk
-cp -f ControlDeGastos.apk /home/izaguirre/Descargas/ControlDeGastos_v1.4.0_fase1.apk
+cp -f ControlDeGastos.apk /home/izaguirre/Descargas/ControlDeGastos_v1.5.0_fase2.apk
 cp -f ControlDeGastos.apk /home/izaguirre/Descargas/ControlDeGastos.apk
 cp -f ControlDeGastos.apk /home/izaguirre/Descargas/GastosControlArgon.apk
 
-echo "✅ ¡APK Fase 1 (v1.4.0) generado y firmado con éxito!"
-echo "📍 APK Fase 1: /home/izaguirre/Descargas/ControlDeGastos_v1.4.0_fase1.apk"
+echo "✅ ¡APK Fase 2 (v1.5.0) generado y firmado con éxito!"
+echo "📍 APK Fase 2: /home/izaguirre/Descargas/ControlDeGastos_v1.5.0_fase2.apk"
+echo "📍 APK Fase 1 conservado en: /home/izaguirre/Descargas/ControlDeGastos_v1.4.0_fase1.apk"
 echo "📍 APK Estable v1.3.0 conservado en: /home/izaguirre/Descargas/ControlDeGastos_v1.3.0_estable.apk"
 echo "📍 Proyecto: $PROJECT_DIR/ControlDeGastos.apk"

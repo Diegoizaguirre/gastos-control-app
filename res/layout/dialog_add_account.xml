@@ -1,0 +1,279 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_card">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:id="@+id/tvAccountDialogTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="🏦 Nueva Cuenta o Tarjeta"
+            android:textColor="@color/argon_primary"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="ALIAS / NOMBRE DE LA CUENTA"
+            android:textColor="@color/argon_text_muted"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:layout_marginTop="12dp" />
+
+        <EditText
+            android:id="@+id/etAccountName"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:inputType="textCapWords"
+            android:hint="Ej. Banco Industrial, Efectivo, Visa Oro..."
+            android:textColor="@color/argon_text_title"
+            android:textSize="14sp"
+            android:background="@drawable/bg_card"
+            android:paddingLeft="12dp"
+            android:paddingRight="12dp"
+            android:layout_marginTop="4dp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="TIPO DE CUENTA"
+            android:textColor="@color/argon_text_muted"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:layout_marginTop="10dp" />
+
+        <Spinner
+            android:id="@+id/spAccountType"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:background="@drawable/bg_card"
+            android:paddingLeft="8dp"
+            android:paddingRight="8dp"
+            android:layout_marginTop="4dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="10dp">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="2"
+                android:orientation="vertical"
+                android:layout_marginRight="6dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="MONEDA"
+                    android:textColor="@color/argon_text_muted"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <Spinner
+                    android:id="@+id/spAccountCurrency"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:background="@drawable/bg_card"
+                    android:paddingLeft="8dp"
+                    android:paddingRight="8dp"
+                    android:layout_marginTop="4dp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:layout_marginLeft="6dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="ICONO"
+                    android:textColor="@color/argon_text_muted"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <EditText
+                    android:id="@+id/etAccountIcon"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:text="🏦"
+                    android:gravity="center"
+                    android:maxLength="4"
+                    android:textSize="16sp"
+                    android:background="@drawable/bg_card"
+                    android:layout_marginTop="4dp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvAccountInitialLabel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="SALDO INICIAL"
+            android:textColor="@color/argon_text_muted"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:layout_marginTop="10dp" />
+
+        <EditText
+            android:id="@+id/etAccountInitialBalance"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:inputType="numberDecimal|numberSigned"
+            android:text="0.00"
+            android:textColor="@color/argon_text_title"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:background="@drawable/bg_card"
+            android:paddingLeft="12dp"
+            android:paddingRight="12dp"
+            android:layout_marginTop="4dp" />
+
+        <!-- Credit Card Specific Fields -->
+        <LinearLayout
+            android:id="@+id/llCreditCardFields"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@drawable/bg_badge"
+            android:padding="12dp"
+            android:layout_marginTop="10dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="PARÁMETROS DE TARJETA DE CRÉDITO (PASIVO)"
+                android:textColor="@color/argon_primary"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="LÍMITE DE CRÉDITO"
+                android:textColor="@color/argon_text_muted"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:layout_marginTop="8dp" />
+
+            <EditText
+                android:id="@+id/etCardCreditLimit"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:inputType="numberDecimal"
+                android:hint="Ej. 10000.00"
+                android:textColor="@color/argon_text_title"
+                android:textSize="14sp"
+                android:background="@drawable/bg_card"
+                android:paddingLeft="10dp"
+                android:paddingRight="10dp"
+                android:layout_marginTop="4dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginTop="8dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:layout_marginRight="4dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="DÍA DE CORTE (1-31)"
+                        android:textColor="@color/argon_text_muted"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+
+                    <EditText
+                        android:id="@+id/etCardCutOffDay"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:inputType="number"
+                        android:hint="15"
+                        android:textColor="@color/argon_text_title"
+                        android:textSize="14sp"
+                        android:background="@drawable/bg_card"
+                        android:paddingLeft="10dp"
+                        android:paddingRight="10dp"
+                        android:layout_marginTop="4dp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:layout_marginLeft="4dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="DÍA DE PAGO (1-31)"
+                        android:textColor="@color/argon_text_muted"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+
+                    <EditText
+                        android:id="@+id/etCardPaymentDueDay"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:inputType="number"
+                        android:hint="5"
+                        android:textColor="@color/argon_text_title"
+                        android:textSize="14sp"
+                        android:background="@drawable/bg_card"
+                        android:paddingLeft="10dp"
+                        android:paddingRight="10dp"
+                        android:layout_marginTop="4dp" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="16dp">
+
+            <Button
+                android:id="@+id/btnCancelAccount"
+                android:layout_width="0dp"
+                android:layout_height="42dp"
+                android:layout_weight="1"
+                android:text="Cancelar"
+                android:textColor="@color/argon_text_muted"
+                android:background="@drawable/bg_card"
+                android:layout_marginRight="6dp" />
+
+            <Button
+                android:id="@+id/btnSaveAccount"
+                android:layout_width="0dp"
+                android:layout_height="42dp"
+                android:layout_weight="1"
+                android:text="Guardar Cuenta"
+                android:textColor="#FFFFFF"
+                android:background="@drawable/bg_button_primary"
+                android:layout_marginLeft="6dp" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

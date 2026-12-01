@@ -27,7 +27,7 @@ import java.util.UUID;
 
 public class BackupManager {
 
-    public static final int CURRENT_SCHEMA_VERSION = 3;
+    public static final int CURRENT_SCHEMA_VERSION = 4;
     public static final int MAX_BACKUP_BYTES = 15 * 1024 * 1024; // 15 MB DoS guard
     private static final String PRE_RESTORE_SNAPSHOT_FILE = "pre_restore_snapshot.json";
 
@@ -40,6 +40,13 @@ public class BackupManager {
         public boolean isEmptyBackup;
         public Map<String, String> settings = new HashMap<>();
         public List<CurrencyItem> currencies = new ArrayList<>();
+        public List<AccountItem> accounts = new ArrayList<>();
+        public List<Long> serializedAccountIds = new ArrayList<>();
+        public List<CategoryItem> categories = new ArrayList<>();
+        public List<Long> serializedCategoryIds = new ArrayList<>();
+        public List<TransferItem> transfers = new ArrayList<>();
+        public List<Long> serializedTransferIds = new ArrayList<>();
+        public List<MerchantRuleItem> merchantRules = new ArrayList<>();
         public List<Transaction> transactions = new ArrayList<>();
         public List<FixedTransaction> fixedTransactions = new ArrayList<>();
         public List<RecurringOccurrence> occurrences = new ArrayList<>();
@@ -103,6 +110,82 @@ public class BackupManager {
         }
         root.put("currencies", curArray);
 
+        // 2b. Accounts & Credit Cards
+        JSONArray acctArray = new JSONArray();
+        for (AccountItem a : db.getAllAccounts(true)) {
+            JSONObject obj = new JSONObject();
+            obj.put("id", a.id);
+            obj.put("uuid", a.uuid);
+            obj.put("name", a.name);
+            obj.put("type", a.type);
+            obj.put("currency_code", a.currencyCode);
+            obj.put("currency_scale", a.currencyScale);
+            obj.put("initial_balance_minor", a.initialBalanceMinor);
+            obj.put("credit_limit_minor", a.creditLimitMinor);
+            obj.put("cut_off_day", a.cutOffDay);
+            obj.put("payment_due_day", a.paymentDueDay);
+            obj.put("icon", a.icon);
+            obj.put("color_hex", a.colorHex);
+            obj.put("is_archived", a.isArchived);
+            obj.put("created_at", a.createdAt != null ? a.createdAt : "");
+            acctArray.put(obj);
+        }
+        root.put("accounts", acctArray);
+
+        // 2c. Custom Categories & Subcategories
+        JSONArray catArray = new JSONArray();
+        for (CategoryItem cat : db.getAllCategories(null, true)) {
+            JSONObject obj = new JSONObject();
+            obj.put("id", cat.id);
+            obj.put("uuid", cat.uuid);
+            obj.put("name", cat.name);
+            obj.put("type", cat.type);
+            if (cat.parentId != null) obj.put("parent_id", cat.parentId);
+            obj.put("icon", cat.icon != null ? cat.icon : "•");
+            obj.put("color_hex", cat.colorHex != null ? cat.colorHex : "#5E72E4");
+            obj.put("is_archived", cat.isArchived);
+            catArray.put(obj);
+        }
+        root.put("categories", catArray);
+
+        // 2d. Transfers
+        JSONArray trfArray = new JSONArray();
+        for (TransferItem tr : db.getAllTransfers()) {
+            JSONObject obj = new JSONObject();
+            obj.put("id", tr.id);
+            obj.put("uuid", tr.uuid);
+            obj.put("from_account_id", tr.fromAccountId);
+            obj.put("to_account_id", tr.toAccountId);
+            obj.put("from_amount_minor", tr.fromAmountMinor);
+            obj.put("from_currency_code", tr.fromCurrencyCode);
+            obj.put("from_currency_scale", tr.fromCurrencyScale);
+            obj.put("to_amount_minor", tr.toAmountMinor);
+            obj.put("to_currency_code", tr.toCurrencyCode);
+            obj.put("to_currency_scale", tr.toCurrencyScale);
+            obj.put("exchange_rate_decimal", tr.exchangeRateDecimal);
+            obj.put("fee_amount_minor", tr.feeAmountMinor);
+            obj.put("fee_base_amount_minor", tr.feeBaseAmountMinor);
+            obj.put("date", tr.date);
+            obj.put("month_year", tr.monthYear);
+            obj.put("description", tr.description != null ? tr.description : "");
+            obj.put("is_card_payment", tr.isCardPayment);
+            trfArray.put(obj);
+        }
+        root.put("transfers", trfArray);
+
+        // 2e. Local Merchant Rules
+        JSONArray ruleArray = new JSONArray();
+        for (MerchantRuleItem mr : db.getAllMerchantRules()) {
+            JSONObject obj = new JSONObject();
+            obj.put("uuid", mr.uuid);
+            obj.put("merchant_pattern", mr.merchantPattern);
+            obj.put("target_category", mr.targetCategory);
+            if (mr.targetAccountId != null) obj.put("target_account_id", mr.targetAccountId);
+            obj.put("updated_at", mr.updatedAt != null ? mr.updatedAt : "");
+            ruleArray.put(obj);
+        }
+        root.put("merchant_rules", ruleArray);
+
         // 3. Transactions (oldest first for natural chronological order)
         JSONArray txArray = new JSONArray();
         List<Transaction> txList = db.getTransactions(null, null, 0);
@@ -111,6 +194,9 @@ public class BackupManager {
             JSONObject obj = new JSONObject();
             obj.put("uuid", t.uuid);
             obj.put("type", t.type);
+            if (t.accountId != null) obj.put("account_id", t.accountId);
+            if (t.categoryId != null) obj.put("category_id", t.categoryId);
+            if (t.transferId != null) obj.put("transfer_id", t.transferId);
             obj.put("original_amount_minor", t.originalAmountMinor);
             obj.put("currency_code", t.currencyCode);
             obj.put("currency_scale", t.currencyScale);
@@ -141,6 +227,8 @@ public class BackupManager {
             obj.put("uuid", ft.uuid);
             obj.put("title", ft.title);
             obj.put("type", ft.type);
+            if (ft.accountId != null) obj.put("account_id", ft.accountId);
+            if (ft.categoryId != null) obj.put("category_id", ft.categoryId);
             obj.put("amount_minor", ft.amountMinor);
             obj.put("amount", MoneyUtils.minorToMajor(ft.amountMinor, ft.currencyScale).doubleValue());
             obj.put("currency_code", ft.currencyCode);
@@ -333,6 +421,99 @@ public class BackupManager {
             }
         }
 
+        // 2b. Validate Accounts, Categories, Transfers & Merchant Rules (if present in v4+)
+        if (root.has("accounts")) {
+            JSONArray acctArray = root.getJSONArray("accounts");
+            for (int i = 0; i < acctArray.length(); i++) {
+                JSONObject obj = acctArray.getJSONObject(i);
+                AccountItem a = new AccountItem();
+                a.uuid = obj.optString("uuid", UUID.randomUUID().toString());
+                a.name = obj.getString("name").trim();
+                if (a.name.isEmpty()) throw new IllegalArgumentException("Cuenta con nombre vacío en respaldo.");
+                a.type = obj.optString("type", AccountItem.TYPE_BANK).trim().toUpperCase(Locale.US);
+                a.currencyCode = obj.optString("currency_code", backupDefaultCurrencyCode).trim().toUpperCase(Locale.US);
+                a.currencyScale = obj.optInt("currency_scale", MoneyUtils.getDefaultScaleForCurrency(a.currencyCode));
+                a.initialBalanceMinor = obj.optLong("initial_balance_minor", 0L);
+                a.creditLimitMinor = Math.max(0L, obj.optLong("credit_limit_minor", 0L));
+                a.cutOffDay = Math.max(0, Math.min(31, obj.optInt("cut_off_day", 0)));
+                a.paymentDueDay = Math.max(0, Math.min(31, obj.optInt("payment_due_day", 0)));
+                a.icon = obj.optString("icon", AccountItem.defaultIconForType(a.type));
+                a.colorHex = obj.optString("color_hex", AccountItem.defaultColorForType(a.type));
+                a.isArchived = obj.optInt("is_archived", 0) == 1 ? 1 : 0;
+                a.createdAt = obj.optString("created_at", DatabaseHelper.getCurrentDateTime());
+                plan.serializedAccountIds.add(obj.optLong("id", -(i + 1)));
+                plan.accounts.add(a);
+            }
+        }
+
+        if (root.has("categories")) {
+            JSONArray catArray = root.getJSONArray("categories");
+            for (int i = 0; i < catArray.length(); i++) {
+                JSONObject obj = catArray.getJSONObject(i);
+                CategoryItem cat = new CategoryItem();
+                cat.uuid = obj.optString("uuid", UUID.randomUUID().toString());
+                cat.name = obj.getString("name").trim();
+                if (cat.name.isEmpty()) throw new IllegalArgumentException("Categoría vacía en respaldo.");
+                cat.type = obj.optString("type", CategoryItem.TYPE_EXPENSE).trim().toUpperCase(Locale.US);
+                if (obj.has("parent_id") && !obj.isNull("parent_id")) {
+                    cat.parentId = obj.getLong("parent_id");
+                }
+                cat.icon = obj.optString("icon", "•");
+                cat.colorHex = obj.optString("color_hex", "#5E72E4");
+                cat.isArchived = obj.optInt("is_archived", 0) == 1 ? 1 : 0;
+                plan.serializedCategoryIds.add(obj.optLong("id", -(i + 1)));
+                plan.categories.add(cat);
+            }
+        }
+
+        if (root.has("transfers")) {
+            JSONArray trfArray = root.getJSONArray("transfers");
+            for (int i = 0; i < trfArray.length(); i++) {
+                JSONObject obj = trfArray.getJSONObject(i);
+                TransferItem tr = new TransferItem();
+                tr.uuid = obj.optString("uuid", UUID.randomUUID().toString());
+                tr.fromAccountId = obj.getLong("from_account_id");
+                tr.toAccountId = obj.getLong("to_account_id");
+                tr.fromAmountMinor = obj.getLong("from_amount_minor");
+                tr.fromCurrencyCode = obj.getString("from_currency_code");
+                tr.fromCurrencyScale = obj.optInt("from_currency_scale", 2);
+                tr.toAmountMinor = obj.getLong("to_amount_minor");
+                tr.toCurrencyCode = obj.getString("to_currency_code");
+                tr.toCurrencyScale = obj.optInt("to_currency_scale", 2);
+                tr.exchangeRateDecimal = obj.optString("exchange_rate_decimal", "1");
+                tr.feeAmountMinor = Math.max(0L, obj.optLong("fee_amount_minor", 0L));
+                tr.feeBaseAmountMinor = Math.max(0L, obj.optLong("fee_base_amount_minor", 0L));
+                tr.date = obj.getString("date");
+                RecurrenceCalendarUtils.parseYearMonthDay(tr.date.substring(0, 10));
+                tr.monthYear = obj.optString("month_year", tr.date.substring(0, 7));
+                tr.description = obj.optString("description", "");
+                tr.isCardPayment = obj.optInt("is_card_payment", 0) == 1 ? 1 : 0;
+                if (tr.fromAmountMinor <= 0 || tr.toAmountMinor <= 0) {
+                    throw new IllegalArgumentException("Transferencia con importe no positivo en respaldo.");
+                }
+                plan.serializedTransferIds.add(obj.optLong("id", -(i + 1)));
+                plan.transfers.add(tr);
+            }
+        }
+
+        if (root.has("merchant_rules")) {
+            JSONArray mrArray = root.getJSONArray("merchant_rules");
+            for (int i = 0; i < mrArray.length(); i++) {
+                JSONObject obj = mrArray.getJSONObject(i);
+                MerchantRuleItem mr = new MerchantRuleItem();
+                mr.uuid = obj.optString("uuid", UUID.randomUUID().toString());
+                mr.merchantPattern = MerchantRuleItem.normalizePattern(obj.getString("merchant_pattern"));
+                mr.targetCategory = obj.optString("target_category", "Compras");
+                if (obj.has("target_account_id") && !obj.isNull("target_account_id")) {
+                    mr.targetAccountId = obj.getLong("target_account_id");
+                }
+                mr.updatedAt = obj.optString("updated_at", DatabaseHelper.getCurrentDateTime());
+                if (!mr.merchantPattern.isEmpty()) {
+                    plan.merchantRules.add(mr);
+                }
+            }
+        }
+
         // Prepare existing UUIDs and legacy signatures for deduplication analysis
         Set<String> existingUuids = db.getAllTransactionUuids();
         Set<String> existingLegacySignatures = new HashSet<>();
@@ -348,7 +529,10 @@ public class BackupManager {
             for (int i = 0; i < txArray.length(); i++) {
                 JSONObject obj = txArray.getJSONObject(i);
                 String type = obj.getString("type").trim().toUpperCase(Locale.US);
-                if (!Transaction.TYPE_EXPENSE.equals(type) && !Transaction.TYPE_INCOME.equals(type)) {
+                if (!Transaction.TYPE_EXPENSE.equals(type)
+                        && !Transaction.TYPE_INCOME.equals(type)
+                        && !Transaction.TYPE_TRANSFER_OUT.equals(type)
+                        && !Transaction.TYPE_TRANSFER_IN.equals(type)) {
                     throw new IllegalArgumentException("Tipo de transacción inválido en índice " + i + ": " + type);
                 }
 
@@ -420,8 +604,13 @@ public class BackupManager {
                 }
                 int isFixed = obj.optInt("is_fixed", 0) == 1 ? 1 : 0;
 
+                Long oldAcctId = (obj.has("account_id") && !obj.isNull("account_id")) ? obj.getLong("account_id") : null;
+                Long oldCatId = (obj.has("category_id") && !obj.isNull("category_id")) ? obj.getLong("category_id") : null;
+                Long oldTrfId = (obj.has("transfer_id") && !obj.isNull("transfer_id")) ? obj.getLong("transfer_id") : null;
+
                 Transaction t = new Transaction(
                         uuid, type,
+                        oldAcctId, oldCatId, oldTrfId,
                         origMinor, curCode, curScale,
                         baseMinor, baseCode, baseScale,
                         rateDec, category, description, date, monthYear, isFixed, source, null
@@ -480,6 +669,8 @@ public class BackupManager {
                         ? obj.getString("uuid").trim() : UUID.randomUUID().toString();
                 ft.title = title;
                 ft.type = type;
+                if (obj.has("account_id") && !obj.isNull("account_id")) ft.accountId = obj.getLong("account_id");
+                if (obj.has("category_id") && !obj.isNull("category_id")) ft.categoryId = obj.getLong("category_id");
                 ft.amountMinor = amtMinor;
                 ft.currencyCode = curCode;
                 ft.currencyScale = curScale;
@@ -664,9 +855,17 @@ public class BackupManager {
         try {
             if (mode == MODE_REPLACE) {
                 db.delete(DatabaseHelper.TABLE_TRANSACTIONS, null, null);
+                db.delete(DatabaseHelper.TABLE_TRANSFERS, null, null);
                 db.delete(DatabaseHelper.TABLE_OCCURRENCES, null, null);
                 db.delete(DatabaseHelper.TABLE_FIXED, null, null);
                 db.delete(DatabaseHelper.TABLE_REMINDERS, null, null);
+                db.delete(DatabaseHelper.TABLE_MERCHANT_RULES, null, null);
+                if (!plan.accounts.isEmpty()) {
+                    db.delete(DatabaseHelper.TABLE_ACCOUNTS, null, null);
+                }
+                if (!plan.categories.isEmpty()) {
+                    db.delete(DatabaseHelper.TABLE_CATEGORIES, null, null);
+                }
                 if (!plan.currencies.isEmpty()) {
                     db.delete(DatabaseHelper.TABLE_CURRENCIES, null, null);
                 }
@@ -675,7 +874,6 @@ public class BackupManager {
             // 1. Currencies
             for (CurrencyItem c : plan.currencies) {
                 if (mode == MODE_MERGE) {
-                    // In MERGE mode, do not overwrite user's active default currency
                     CurrencyItem cCopy = new CurrencyItem(c.code, c.symbol, c.name, c.scale, c.rateDecimal, c.updatedAt, 0);
                     if (dbHelper.getCurrencyByCode(cCopy.code) == null) {
                         dbHelper.insertOrUpdateCurrencyInTx(db, cCopy);
@@ -685,6 +883,77 @@ public class BackupManager {
                     dbHelper.insertOrUpdateCurrencyInTx(db, c);
                     insertedCur++;
                 }
+            }
+
+            // 1b. Accounts & Map oldAccountId -> newAccountId
+            Map<Long, Long> oldToNewAcctId = new HashMap<>();
+            for (int i = 0; i < plan.accounts.size(); i++) {
+                AccountItem a = plan.accounts.get(i);
+                long oldId = plan.serializedAccountIds.get(i);
+                a.id = 0L; // Resolve via UUID or insert
+                long newId = dbHelper.insertOrUpdateAccountInTx(db, a);
+                oldToNewAcctId.put(oldId, newId);
+            }
+
+            // 1c. Categories (Two-pass: parents first, then subcategories)
+            Map<Long, Long> oldToNewCatId = new HashMap<>();
+            for (int i = 0; i < plan.categories.size(); i++) {
+                CategoryItem cat = plan.categories.get(i);
+                if (cat.parentId == null) {
+                    long oldId = plan.serializedCategoryIds.get(i);
+                    cat.id = 0L;
+                    long newId = dbHelper.insertOrUpdateCategoryInTx(db, cat);
+                    oldToNewCatId.put(oldId, newId);
+                }
+            }
+            for (int i = 0; i < plan.categories.size(); i++) {
+                CategoryItem cat = plan.categories.get(i);
+                if (cat.parentId != null) {
+                    long oldId = plan.serializedCategoryIds.get(i);
+                    cat.id = 0L;
+                    cat.parentId = oldToNewCatId.get(cat.parentId);
+                    long newId = dbHelper.insertOrUpdateCategoryInTx(db, cat);
+                    oldToNewCatId.put(oldId, newId);
+                }
+            }
+
+            // 1d. Transfers
+            Map<Long, Long> oldToNewTrfId = new HashMap<>();
+            Set<String> existingTrfUuids = getExistingUuids(db, DatabaseHelper.TABLE_TRANSFERS);
+            for (int i = 0; i < plan.transfers.size(); i++) {
+                TransferItem tr = plan.transfers.get(i);
+                long oldTrfId = plan.serializedTransferIds.get(i);
+                if (mode == MODE_MERGE && existingTrfUuids.contains(tr.uuid)) continue;
+                Long mappedFrom = oldToNewAcctId.get(tr.fromAccountId);
+                Long mappedTo = oldToNewAcctId.get(tr.toAccountId);
+                if (mappedFrom == null || mappedTo == null) continue;
+
+                android.content.ContentValues tcv = new android.content.ContentValues();
+                tcv.put("uuid", tr.uuid);
+                tcv.put("from_account_id", mappedFrom);
+                tcv.put("to_account_id", mappedTo);
+                tcv.put("from_amount_minor", tr.fromAmountMinor);
+                tcv.put("from_currency_code", tr.fromCurrencyCode);
+                tcv.put("from_currency_scale", tr.fromCurrencyScale);
+                tcv.put("to_amount_minor", tr.toAmountMinor);
+                tcv.put("to_currency_code", tr.toCurrencyCode);
+                tcv.put("to_currency_scale", tr.toCurrencyScale);
+                tcv.put("exchange_rate_decimal", tr.exchangeRateDecimal);
+                tcv.put("fee_amount_minor", tr.feeAmountMinor);
+                tcv.put("fee_base_amount_minor", tr.feeBaseAmountMinor);
+                tcv.put("date", tr.date);
+                tcv.put("month_year", tr.monthYear);
+                tcv.put("description", tr.description);
+                tcv.put("is_card_payment", tr.isCardPayment);
+                tcv.put("created_at", DatabaseHelper.getCurrentDateTime());
+                long newTrfId = db.insertOrThrow(DatabaseHelper.TABLE_TRANSFERS, null, tcv);
+                oldToNewTrfId.put(oldTrfId, newTrfId);
+            }
+
+            // 1e. Merchant Rules
+            for (MerchantRuleItem mr : plan.merchantRules) {
+                Long mappedAcct = (mr.targetAccountId != null) ? oldToNewAcctId.get(mr.targetAccountId) : null;
+                dbHelper.upsertMerchantRuleInTx(db, mr.merchantPattern, mr.targetCategory, mappedAcct);
             }
 
             // 2. Settings
@@ -717,6 +986,8 @@ public class BackupManager {
                 if (mode == MODE_MERGE && existingFixedUuids.contains(ft.uuid)) {
                     continue;
                 }
+                if (ft.accountId != null) ft.accountId = oldToNewAcctId.get(ft.accountId);
+                if (ft.categoryId != null) ft.categoryId = oldToNewCatId.get(ft.categoryId);
                 long newId = dbHelper.insertFixedInTx(db, ft);
                 oldToNewFixedId.put(oldId, newId);
                 insertedFixed++;
@@ -750,6 +1021,9 @@ public class BackupManager {
                         continue;
                     }
                 }
+                if (t.accountId != null) t.accountId = oldToNewAcctId.get(t.accountId);
+                if (t.categoryId != null) t.categoryId = oldToNewCatId.get(t.categoryId);
+                if (t.transferId != null) t.transferId = oldToNewTrfId.get(t.transferId);
                 dbHelper.insertTransactionInTx(db, t);
                 insertedTx++;
             }

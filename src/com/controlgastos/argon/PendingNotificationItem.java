@@ -13,6 +13,7 @@ public class PendingNotificationItem {
     public String appName;
     public String merchantHint;        // Sanitized short merchant/concept, never full private text
     public String suggestedCategory;   // Financial category
+    public Long suggestedAccountId;    // Optional account suggested by merchant_rules
     public long detectedAmountMinor;
     public String detectedCurrencyCode;
     public int detectedCurrencyScale;

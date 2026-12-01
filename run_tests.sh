@@ -14,7 +14,15 @@ mkdir -p test_bin
     src/com/controlgastos/argon/BackupCrypto.java \
     src/com/controlgastos/argon/RecurrenceCalendarUtils.java \
     src/com/controlgastos/argon/NotificationIdempotencyUtils.java \
-    tests/Phase1TestSuite.java
+    src/com/controlgastos/argon/AccountItem.java \
+    src/com/controlgastos/argon/CategoryItem.java \
+    src/com/controlgastos/argon/TransferItem.java \
+    src/com/controlgastos/argon/MerchantRuleItem.java \
+    src/com/controlgastos/argon/Transaction.java \
+    src/com/controlgastos/argon/AccountLedgerUtils.java \
+    tests/Phase1TestSuite.java \
+    tests/Phase2TestSuite.java
 
 "$JAVA" -cp test_bin com.controlgastos.argon.Phase1TestSuite
+"$JAVA" -cp test_bin com.controlgastos.argon.Phase2TestSuite
 rm -rf test_bin

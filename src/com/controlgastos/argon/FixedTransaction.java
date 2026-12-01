@@ -11,6 +11,8 @@ public class FixedTransaction {
     public String uuid;
     public String title;
     public String type; // EXPENSE or INCOME
+    public Long accountId;
+    public Long categoryId;
     public long amountMinor; // Exact minor units in currencyCode
     public String currencyCode;
     public int currencyScale;

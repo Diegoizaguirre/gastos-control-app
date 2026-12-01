@@ -22,7 +22,7 @@ import java.util.UUID;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "gastos_argon.db";
-    public static final int DATABASE_VERSION = 3;
+    public static final int DATABASE_VERSION = 4;
 
     // Table names
     public static final String TABLE_TRANSACTIONS = "transactions";
@@ -33,6 +33,22 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public static final String TABLE_CURRENCIES = "currencies";
     public static final String TABLE_NOTIF_EVENTS = "notification_events";
     public static final String TABLE_PENDING_NOTIFS = "pending_notifications";
+    public static final String TABLE_ACCOUNTS = "accounts";
+    public static final String TABLE_CATEGORIES = "categories";
+    public static final String TABLE_TRANSFERS = "transfers";
+    public static final String TABLE_MERCHANT_RULES = "merchant_rules";
+
+    public static final class NetWorthSummary {
+        public final long liquidAssetsBaseMinor;
+        public final long creditCardDebtBaseMinor;
+        public final long netWorthBaseMinor;
+
+        public NetWorthSummary(long liquidAssetsBaseMinor, long creditCardDebtBaseMinor, long netWorthBaseMinor) {
+            this.liquidAssetsBaseMinor = liquidAssetsBaseMinor;
+            this.creditCardDebtBaseMinor = creditCardDebtBaseMinor;
+            this.netWorthBaseMinor = netWorthBaseMinor;
+        }
+    }
 
     private static DatabaseHelper instance;
 
@@ -55,9 +71,12 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     @Override
     public void onCreate(SQLiteDatabase db) {
-        // 1. Currencies table
+        // 1. Currencies, Accounts, Categories, Transfers & Merchant Rules
         createCurrenciesTable(db);
         seedCurrenciesForFreshInstall(db);
+        createPhase2Tables(db);
+        seedDefaultAccountIfEmpty(db, "GTQ", 2);
+        seedStandardCategoriesIfEmpty(db);
 
         // 2. Recurring rules table
         db.execSQL("CREATE TABLE " + TABLE_FIXED + " (" +
@@ -65,6 +84,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "uuid TEXT NOT NULL UNIQUE, " +
                 "title TEXT NOT NULL, " +
                 "type TEXT NOT NULL, " +
+                "account_id INTEGER, " +
+                "category_id INTEGER, " +
                 "amount REAL NOT NULL DEFAULT 0, " +
                 "amount_minor INTEGER NOT NULL DEFAULT 0, " +
                 "currency_code TEXT NOT NULL DEFAULT 'GTQ', " +
@@ -79,11 +100,14 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         // 3. Recurring occurrences table (enforces idempotency per rule + period)
         createRecurringOccurrencesTable(db);
 
-        // 4. Transactions table (integer minor units + historical base & rate)
+        // 4. Transactions table (integer minor units + historical base & rate + account/category/transfer FKs)
         db.execSQL("CREATE TABLE " + TABLE_TRANSACTIONS + " (" +
                 "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
                 "uuid TEXT NOT NULL UNIQUE, " +
                 "type TEXT NOT NULL, " +
+                "account_id INTEGER, " +
+                "category_id INTEGER, " +
+                "transfer_id INTEGER, " +
                 "amount REAL NOT NULL DEFAULT 0, " +
                 "original_amount REAL DEFAULT 0, " +
                 "exchange_rate REAL DEFAULT 1.0, " +
@@ -207,6 +231,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "app_name TEXT NOT NULL, " +
                 "merchant_hint TEXT, " +
                 "suggested_category TEXT NOT NULL, " +
+                "suggested_account_id INTEGER, " +
                 "detected_amount_minor INTEGER NOT NULL DEFAULT 0, " +
                 "detected_currency_code TEXT NOT NULL DEFAULT 'GTQ', " +
                 "detected_currency_scale INTEGER NOT NULL DEFAULT 2, " +
@@ -216,15 +241,162 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "linked_tx_uuid TEXT);");
     }
 
+    private void createPhase2Tables(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE_ACCOUNTS + " (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                "uuid TEXT NOT NULL UNIQUE, " +
+                "name TEXT NOT NULL, " +
+                "type TEXT NOT NULL, " +
+                "currency_code TEXT NOT NULL DEFAULT 'GTQ', " +
+                "currency_scale INTEGER NOT NULL DEFAULT 2, " +
+                "initial_balance_minor INTEGER NOT NULL DEFAULT 0, " +
+                "credit_limit_minor INTEGER NOT NULL DEFAULT 0, " +
+                "cut_off_day INTEGER NOT NULL DEFAULT 0, " +
+                "payment_due_day INTEGER NOT NULL DEFAULT 0, " +
+                "icon TEXT NOT NULL DEFAULT '🏦', " +
+                "color_hex TEXT NOT NULL DEFAULT '#5E72E4', " +
+                "is_archived INTEGER NOT NULL DEFAULT 0, " +
+                "created_at TEXT NOT NULL);");
+
+        db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE_CATEGORIES + " (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                "uuid TEXT NOT NULL UNIQUE, " +
+                "name TEXT NOT NULL, " +
+                "type TEXT NOT NULL DEFAULT 'EXPENSE', " +
+                "parent_id INTEGER, " +
+                "icon TEXT DEFAULT '•', " +
+                "color_hex TEXT DEFAULT '#5E72E4', " +
+                "is_archived INTEGER NOT NULL DEFAULT 0);");
+
+        db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE_TRANSFERS + " (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                "uuid TEXT NOT NULL UNIQUE, " +
+                "from_account_id INTEGER NOT NULL, " +
+                "to_account_id INTEGER NOT NULL, " +
+                "from_amount_minor INTEGER NOT NULL, " +
+                "from_currency_code TEXT NOT NULL, " +
+                "from_currency_scale INTEGER NOT NULL DEFAULT 2, " +
+                "to_amount_minor INTEGER NOT NULL, " +
+                "to_currency_code TEXT NOT NULL, " +
+                "to_currency_scale INTEGER NOT NULL DEFAULT 2, " +
+                "exchange_rate_decimal TEXT NOT NULL DEFAULT '1', " +
+                "fee_amount_minor INTEGER NOT NULL DEFAULT 0, " +
+                "fee_base_amount_minor INTEGER NOT NULL DEFAULT 0, " +
+                "date TEXT NOT NULL, " +
+                "month_year TEXT NOT NULL, " +
+                "description TEXT, " +
+                "is_card_payment INTEGER NOT NULL DEFAULT 0, " +
+                "created_at TEXT NOT NULL);");
+
+        db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE_MERCHANT_RULES + " (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                "uuid TEXT NOT NULL UNIQUE, " +
+                "merchant_pattern TEXT NOT NULL UNIQUE, " +
+                "target_category TEXT NOT NULL, " +
+                "target_account_id INTEGER, " +
+                "updated_at TEXT NOT NULL);");
+    }
+
+    private long seedDefaultAccountIfEmpty(SQLiteDatabase db, String baseCode, int baseScale) {
+        Cursor c = db.rawQuery("SELECT id FROM " + TABLE_ACCOUNTS + " ORDER BY id ASC LIMIT 1", null);
+        if (c != null) {
+            try {
+                if (c.moveToFirst()) return c.getLong(0);
+            } finally {
+                c.close();
+            }
+        }
+        ContentValues cv = new ContentValues();
+        cv.put("uuid", UUID.randomUUID().toString());
+        cv.put("name", "Cuenta Principal");
+        cv.put("type", AccountItem.TYPE_BANK);
+        cv.put("currency_code", baseCode != null ? baseCode.toUpperCase(Locale.US) : "GTQ");
+        cv.put("currency_scale", MoneyUtils.clampScale(baseScale));
+        cv.put("initial_balance_minor", 0L); // 0 so migrated historical balance remains 100% identical!
+        cv.put("credit_limit_minor", 0L);
+        cv.put("cut_off_day", 0);
+        cv.put("payment_due_day", 0);
+        cv.put("icon", "🏦");
+        cv.put("color_hex", "#5E72E4");
+        cv.put("is_archived", 0);
+        cv.put("created_at", getCurrentDateTime());
+        long mainId = db.insertOrThrow(TABLE_ACCOUNTS, null, cv);
+
+        // Also seed a Cash account on brand-new empty DBs? Wait: only if no transactions exist yet!
+        Cursor txCountCur = db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='" + TABLE_TRANSACTIONS + "'", null);
+        boolean hasTxTable = false;
+        if (txCountCur != null) {
+            try { hasTxTable = txCountCur.moveToFirst(); } finally { txCountCur.close(); }
+        }
+        if (!hasTxTable) {
+            ContentValues cashCv = new ContentValues();
+            cashCv.put("uuid", UUID.randomUUID().toString());
+            cashCv.put("name", "Efectivo");
+            cashCv.put("type", AccountItem.TYPE_CASH);
+            cashCv.put("currency_code", baseCode != null ? baseCode.toUpperCase(Locale.US) : "GTQ");
+            cashCv.put("currency_scale", MoneyUtils.clampScale(baseScale));
+            cashCv.put("initial_balance_minor", 0L);
+            cashCv.put("credit_limit_minor", 0L);
+            cashCv.put("cut_off_day", 0);
+            cashCv.put("payment_due_day", 0);
+            cashCv.put("icon", "💵");
+            cashCv.put("color_hex", "#2DCE89");
+            cashCv.put("is_archived", 0);
+            cashCv.put("created_at", getCurrentDateTime());
+            db.insertWithOnConflict(TABLE_ACCOUNTS, null, cashCv, SQLiteDatabase.CONFLICT_IGNORE);
+        }
+        return mainId;
+    }
+
+    private void seedStandardCategoriesIfEmpty(SQLiteDatabase db) {
+        Cursor c = db.rawQuery("SELECT COUNT(*) FROM " + TABLE_CATEGORIES, null);
+        int count = 0;
+        if (c != null) {
+            try { if (c.moveToFirst()) count = c.getInt(0); } finally { c.close(); }
+        }
+        if (count > 0) return;
+
+        String[][] defaults = new String[][]{
+                {"General", CategoryItem.TYPE_BOTH, "📌", "#5E72E4"},
+                {"Alimentación", CategoryItem.TYPE_EXPENSE, "🍽️", "#FB6340"},
+                {"Supermercado", CategoryItem.TYPE_EXPENSE, "🛒", "#F5365C"},
+                {"Comida / Delivery", CategoryItem.TYPE_EXPENSE, "🍔", "#FB6340"},
+                {"Transporte", CategoryItem.TYPE_EXPENSE, "🚗", "#11CDEF"},
+                {"Compras", CategoryItem.TYPE_EXPENSE, "🛍️", "#5E72E4"},
+                {"Servicios", CategoryItem.TYPE_EXPENSE, "💡", "#F5365C"},
+                {"Suscripciones", CategoryItem.TYPE_EXPENSE, "🔄", "#8965E0"},
+                {"Salud", CategoryItem.TYPE_EXPENSE, "💊", "#2DCE89"},
+                {"Vivienda", CategoryItem.TYPE_EXPENSE, "🏠", "#5E72E4"},
+                {"Comisiones", CategoryItem.TYPE_EXPENSE, "🏦", "#8898AA"},
+                {"Salario", CategoryItem.TYPE_INCOME, "💼", "#2DCE89"},
+                {"Ventas / Otros Ingresos", CategoryItem.TYPE_INCOME, "💰", "#2DCE89"}
+        };
+        for (String[] row : defaults) {
+            ContentValues cv = new ContentValues();
+            cv.put("uuid", UUID.randomUUID().toString());
+            cv.put("name", row[0]);
+            cv.put("type", row[1]);
+            cv.put("icon", row[2]);
+            cv.put("color_hex", row[3]);
+            cv.put("is_archived", 0);
+            db.insertWithOnConflict(TABLE_CATEGORIES, null, cv, SQLiteDatabase.CONFLICT_IGNORE);
+        }
+    }
+
     private void createIndexes(SQLiteDatabase db) {
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_tx_uuid ON " + TABLE_TRANSACTIONS + "(uuid);");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_tx_month_type_base ON " + TABLE_TRANSACTIONS + "(month_year, type, base_currency_code);");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_tx_date ON " + TABLE_TRANSACTIONS + "(date);");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_tx_category ON " + TABLE_TRANSACTIONS + "(category);");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_tx_source ON " + TABLE_TRANSACTIONS + "(source);");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_tx_account ON " + TABLE_TRANSACTIONS + "(account_id);");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_tx_transfer ON " + TABLE_TRANSACTIONS + "(transfer_id);");
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_fixed_uuid ON " + TABLE_FIXED + "(uuid);");
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_rem_uuid ON " + TABLE_REMINDERS + "(uuid);");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_pending_status ON " + TABLE_PENDING_NOTIFS + "(status);");
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_acct_uuid ON " + TABLE_ACCOUNTS + "(uuid);");
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_cat_uuid ON " + TABLE_CATEGORIES + "(uuid);");
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_trf_uuid ON " + TABLE_TRANSFERS + "(uuid);");
     }
 
     private static boolean hasColumn(SQLiteDatabase db, String tableName, String columnName) {
@@ -529,8 +701,98 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
             // 6. Create notification tables & indexes
             createNotificationTables(db);
+        }
+
+        if (oldVersion < 4) {
+            // Determine active default currency so default migrated account matches user's currency
+            String activeBaseCode = "MXN";
+            int activeBaseScale = 2;
+            Cursor defCurCursor = db.rawQuery(
+                    "SELECT code, scale FROM " + TABLE_CURRENCIES + " WHERE is_default = 1 LIMIT 1", null);
+            if (defCurCursor != null) {
+                try {
+                    if (defCurCursor.moveToFirst()) {
+                        activeBaseCode = defCurCursor.getString(0);
+                        activeBaseScale = defCurCursor.getInt(1);
+                    }
+                } finally {
+                    defCurCursor.close();
+                }
+            }
+
+            createPhase2Tables(db);
+            long defaultAccountId = seedDefaultAccountIfEmpty(db, activeBaseCode, activeBaseScale);
+            seedStandardCategoriesIfEmpty(db);
+
+            if (!hasColumn(db, TABLE_TRANSACTIONS, "account_id")) {
+                db.execSQL("ALTER TABLE " + TABLE_TRANSACTIONS + " ADD COLUMN account_id INTEGER;");
+            }
+            if (!hasColumn(db, TABLE_TRANSACTIONS, "category_id")) {
+                db.execSQL("ALTER TABLE " + TABLE_TRANSACTIONS + " ADD COLUMN category_id INTEGER;");
+            }
+            if (!hasColumn(db, TABLE_TRANSACTIONS, "transfer_id")) {
+                db.execSQL("ALTER TABLE " + TABLE_TRANSACTIONS + " ADD COLUMN transfer_id INTEGER;");
+            }
+            if (!hasColumn(db, TABLE_FIXED, "account_id")) {
+                db.execSQL("ALTER TABLE " + TABLE_FIXED + " ADD COLUMN account_id INTEGER;");
+            }
+            if (!hasColumn(db, TABLE_FIXED, "category_id")) {
+                db.execSQL("ALTER TABLE " + TABLE_FIXED + " ADD COLUMN category_id INTEGER;");
+            }
+            if (!hasColumn(db, TABLE_PENDING_NOTIFS, "suggested_account_id")) {
+                db.execSQL("ALTER TABLE " + TABLE_PENDING_NOTIFS + " ADD COLUMN suggested_account_id INTEGER;");
+            }
+
+            // Migrate all existing transactions & recurring rules to the default account (initial_balance_minor = 0)
+            // so account balance = 0 + ingresos - gastos == exact historical balance!
+            db.execSQL("UPDATE " + TABLE_TRANSACTIONS + " SET account_id = " + defaultAccountId + " WHERE account_id IS NULL;");
+            db.execSQL("UPDATE " + TABLE_FIXED + " SET account_id = " + defaultAccountId + " WHERE account_id IS NULL;");
+
+            // Register and link all distinct existing categories so historical references are preserved
+            Cursor distCat = db.rawQuery(
+                    "SELECT DISTINCT TRIM(COALESCE(NULLIF(TRIM(category), ''), 'General')), type FROM " + TABLE_TRANSACTIONS,
+                    null);
+            if (distCat != null) {
+                try {
+                    while (distCat.moveToNext()) {
+                        String cname = distCat.getString(0);
+                        String ctype = distCat.getString(1);
+                        long catId = ensureCategoryExistsInternal(db, cname, ctype);
+                        ContentValues ucv = new ContentValues();
+                        ucv.put("category_id", catId);
+                        db.update(TABLE_TRANSACTIONS, ucv,
+                                "category_id IS NULL AND LOWER(TRIM(COALESCE(NULLIF(TRIM(category), ''), 'General'))) = LOWER(TRIM(?))",
+                                new String[]{cname});
+                    }
+                } finally {
+                    distCat.close();
+                }
+            }
+
             createIndexes(db);
         }
+    }
+
+    private long ensureCategoryExistsInternal(SQLiteDatabase db, String name, String txType) {
+        String cleanName = (name != null && !name.trim().isEmpty()) ? name.trim() : "General";
+        Cursor c = db.rawQuery(
+                "SELECT id FROM " + TABLE_CATEGORIES + " WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) LIMIT 1",
+                new String[]{cleanName});
+        if (c != null) {
+            try {
+                if (c.moveToFirst()) return c.getLong(0);
+            } finally {
+                c.close();
+            }
+        }
+        ContentValues cv = new ContentValues();
+        cv.put("uuid", UUID.randomUUID().toString());
+        cv.put("name", cleanName);
+        cv.put("type", Transaction.TYPE_INCOME.equalsIgnoreCase(txType) ? CategoryItem.TYPE_INCOME : CategoryItem.TYPE_EXPENSE);
+        cv.put("icon", "•");
+        cv.put("color_hex", "#5E72E4");
+        cv.put("is_archived", 0);
+        return db.insertOrThrow(TABLE_CATEGORIES, null, cv);
     }
 
     private int getScaleForCodeInternal(SQLiteDatabase db, String code) {
@@ -832,9 +1094,23 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         String uuid = (t.uuid != null && !t.uuid.trim().isEmpty()) ? t.uuid.trim() : UUID.randomUUID().toString();
         t.uuid = uuid;
 
+        long resolvedAcctId = (t.accountId != null && t.accountId > 0)
+                ? t.accountId : getDefaultAccountIdInternal(db);
+        t.accountId = resolvedAcctId;
+
+        String catName = (t.category != null && !t.category.trim().isEmpty()) ? t.category.trim() : "General";
+        long resolvedCatId = (t.categoryId != null && t.categoryId > 0)
+                ? t.categoryId : ensureCategoryExistsInternal(db, catName, t.type);
+        t.categoryId = resolvedCatId;
+
         ContentValues cv = new ContentValues();
         cv.put("uuid", uuid);
         cv.put("type", t.type);
+        cv.put("account_id", resolvedAcctId);
+        cv.put("category_id", resolvedCatId);
+        if (t.transferId != null && t.transferId > 0) {
+            cv.put("transfer_id", t.transferId);
+        }
         cv.put("original_amount_minor", t.originalAmountMinor);
         cv.put("currency_code", t.currencyCode.toUpperCase(Locale.US));
         cv.put("currency_scale", t.currencyScale);
@@ -895,7 +1171,39 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     public void deleteTransaction(long id) {
         SQLiteDatabase db = this.getWritableDatabase();
-        db.delete(TABLE_TRANSACTIONS, "id = ?", new String[]{String.valueOf(id)});
+        // If this transaction belongs to an atomic transfer, delete BOTH legs + fee together!
+        Long linkedTransferId = null;
+        Cursor c = db.rawQuery("SELECT transfer_id FROM " + TABLE_TRANSACTIONS + " WHERE id = ? LIMIT 1",
+                new String[]{String.valueOf(id)});
+        if (c != null) {
+            try {
+                if (c.moveToFirst() && !c.isNull(0)) {
+                    linkedTransferId = c.getLong(0);
+                }
+            } finally {
+                c.close();
+            }
+        }
+        if (linkedTransferId != null && linkedTransferId > 0) {
+            deleteTransferAtomic(linkedTransferId);
+        } else {
+            db.delete(TABLE_TRANSACTIONS, "id = ?", new String[]{String.valueOf(id)});
+        }
+    }
+
+    private long getDefaultAccountIdInternal(SQLiteDatabase db) {
+        Cursor c = db.rawQuery(
+                "SELECT id FROM " + TABLE_ACCOUNTS +
+                " WHERE is_archived = 0 ORDER BY CASE WHEN type='CREDIT_CARD' THEN 1 ELSE 0 END, id ASC LIMIT 1",
+                null);
+        if (c != null) {
+            try {
+                if (c.moveToFirst()) return c.getLong(0);
+            } finally {
+                c.close();
+            }
+        }
+        return seedDefaultAccountIfEmpty(db, "GTQ", 2);
     }
 
     public boolean deleteTransactionByUuid(String uuid) {
@@ -910,6 +1218,15 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         t.id = c.getLong(c.getColumnIndexOrThrow("id"));
         t.uuid = c.getString(c.getColumnIndexOrThrow("uuid"));
         t.type = c.getString(c.getColumnIndexOrThrow("type"));
+        int acctIdx = c.getColumnIndex("account_id");
+        if (acctIdx >= 0 && !c.isNull(acctIdx)) t.accountId = c.getLong(acctIdx);
+        int catIdx = c.getColumnIndex("category_id");
+        if (catIdx >= 0 && !c.isNull(catIdx)) t.categoryId = c.getLong(catIdx);
+        int trfIdx = c.getColumnIndex("transfer_id");
+        if (trfIdx >= 0 && !c.isNull(trfIdx)) t.transferId = c.getLong(trfIdx);
+        int acctNameIdx = c.getColumnIndex("resolved_account_name");
+        if (acctNameIdx >= 0 && !c.isNull(acctNameIdx)) t.accountName = c.getString(acctNameIdx);
+
         t.originalAmountMinor = c.getLong(c.getColumnIndexOrThrow("original_amount_minor"));
         t.currencyCode = c.getString(c.getColumnIndexOrThrow("currency_code"));
         t.currencyScale = c.getInt(c.getColumnIndexOrThrow("currency_scale"));
@@ -934,23 +1251,27 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         List<Transaction> list = new ArrayList<>();
         SQLiteDatabase db = this.getReadableDatabase();
 
-        StringBuilder sql = new StringBuilder("SELECT * FROM " + TABLE_TRANSACTIONS + " WHERE 1=1 ");
+        StringBuilder sql = new StringBuilder(
+                "SELECT t.*, a.name AS resolved_account_name FROM " + TABLE_TRANSACTIONS + " t " +
+                "LEFT JOIN " + TABLE_ACCOUNTS + " a ON t.account_id = a.id WHERE 1=1 ");
         List<String> args = new ArrayList<>();
 
         if (monthYear != null && !monthYear.isEmpty()) {
-            sql.append("AND month_year = ? ");
+            sql.append("AND t.month_year = ? ");
             args.add(monthYear);
         }
 
         if ("EXPENSE".equalsIgnoreCase(typeFilter)) {
-            sql.append("AND type = 'EXPENSE' ");
+            sql.append("AND t.type = 'EXPENSE' ");
         } else if ("INCOME".equalsIgnoreCase(typeFilter)) {
-            sql.append("AND type = 'INCOME' ");
+            sql.append("AND t.type = 'INCOME' ");
+        } else if ("TRANSFER".equalsIgnoreCase(typeFilter)) {
+            sql.append("AND t.type IN ('TRANSFER_OUT', 'TRANSFER_IN') ");
         } else if ("GOOGLE_WALLET".equalsIgnoreCase(typeFilter)) {
-            sql.append("AND source = 'GOOGLE_WALLET' ");
+            sql.append("AND t.source = 'GOOGLE_WALLET' ");
         }
 
-        sql.append("ORDER BY date DESC, id DESC ");
+        sql.append("ORDER BY t.date DESC, t.id DESC ");
         if (limit > 0) {
             sql.append("LIMIT ").append(limit);
         }
@@ -1191,10 +1512,20 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         String uuid = (ft.uuid != null && !ft.uuid.trim().isEmpty()) ? ft.uuid.trim() : UUID.randomUUID().toString();
         ft.uuid = uuid;
 
+        long resolvedAcctId = (ft.accountId != null && ft.accountId > 0)
+                ? ft.accountId : getDefaultAccountIdInternal(db);
+        ft.accountId = resolvedAcctId;
+        String catName = ft.category != null && !ft.category.trim().isEmpty() ? ft.category.trim() : "Fijo Mensual";
+        long resolvedCatId = (ft.categoryId != null && ft.categoryId > 0)
+                ? ft.categoryId : ensureCategoryExistsInternal(db, catName, ft.type);
+        ft.categoryId = resolvedCatId;
+
         ContentValues cv = new ContentValues();
         cv.put("uuid", uuid);
         cv.put("title", ft.title);
         cv.put("type", ft.type);
+        cv.put("account_id", resolvedAcctId);
+        cv.put("category_id", resolvedCatId);
         cv.put("amount_minor", ft.amountMinor);
         cv.put("amount", MoneyUtils.minorToMajor(ft.amountMinor, ft.currencyScale).doubleValue());
         cv.put("currency_code", ft.currencyCode.toUpperCase(Locale.US));
@@ -1213,6 +1544,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         ContentValues cv = new ContentValues();
         cv.put("title", ft.title);
         cv.put("type", ft.type);
+        if (ft.accountId != null && ft.accountId > 0) cv.put("account_id", ft.accountId);
+        long catId = ensureCategoryExistsInternal(db, ft.category, ft.type);
+        cv.put("category_id", catId);
         cv.put("amount_minor", ft.amountMinor);
         cv.put("amount", MoneyUtils.minorToMajor(ft.amountMinor, ft.currencyScale).doubleValue());
         cv.put("currency_code", ft.currencyCode.toUpperCase(Locale.US));
@@ -1235,6 +1569,10 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                     ft.uuid = c.getString(c.getColumnIndexOrThrow("uuid"));
                     ft.title = c.getString(c.getColumnIndexOrThrow("title"));
                     ft.type = c.getString(c.getColumnIndexOrThrow("type"));
+                    int acctIdx = c.getColumnIndex("account_id");
+                    if (acctIdx >= 0 && !c.isNull(acctIdx)) ft.accountId = c.getLong(acctIdx);
+                    int catIdx = c.getColumnIndex("category_id");
+                    if (catIdx >= 0 && !c.isNull(catIdx)) ft.categoryId = c.getLong(catIdx);
                     ft.amountMinor = c.getLong(c.getColumnIndexOrThrow("amount_minor"));
                     ft.currencyCode = c.getString(c.getColumnIndexOrThrow("currency_code"));
                     ft.currencyScale = c.getInt(c.getColumnIndexOrThrow("currency_scale"));
@@ -1349,6 +1687,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             Transaction t = new Transaction(
                     txUuid,
                     ft.type,
+                    ft.accountId,
+                    ft.categoryId,
+                    null,
                     ft.amountMinor,
                     origCur.code,
                     origCur.scale,
@@ -1504,6 +1845,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         cv.put("app_name", item.appName);
         cv.put("merchant_hint", NotificationIdempotencyUtils.sanitizeMerchantHint(item.merchantHint));
         cv.put("suggested_category", item.suggestedCategory);
+        if (item.suggestedAccountId != null && item.suggestedAccountId > 0) {
+            cv.put("suggested_account_id", item.suggestedAccountId);
+        }
         cv.put("detected_amount_minor", item.detectedAmountMinor);
         cv.put("detected_currency_code", item.detectedCurrencyCode);
         cv.put("detected_currency_scale", item.detectedCurrencyScale);
@@ -1531,6 +1875,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                     item.appName = c.getString(c.getColumnIndexOrThrow("app_name"));
                     item.merchantHint = c.getString(c.getColumnIndexOrThrow("merchant_hint"));
                     item.suggestedCategory = c.getString(c.getColumnIndexOrThrow("suggested_category"));
+                    int sAcctIdx = c.getColumnIndex("suggested_account_id");
+                    if (sAcctIdx >= 0 && !c.isNull(sAcctIdx)) item.suggestedAccountId = c.getLong(sAcctIdx);
                     item.detectedAmountMinor = c.getLong(c.getColumnIndexOrThrow("detected_amount_minor"));
                     item.detectedCurrencyCode = c.getString(c.getColumnIndexOrThrow("detected_currency_code"));
                     item.detectedCurrencyScale = c.getInt(c.getColumnIndexOrThrow("detected_currency_scale"));
@@ -1613,6 +1959,699 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             }
         }
         return map;
+    }
+
+    // -------------------- PHASE 2: ACCOUNTS, CREDIT CARDS & NET WORTH --------------------
+
+    public List<AccountItem> getAllAccounts(boolean includeArchived) {
+        List<AccountItem> list = new ArrayList<>();
+        SQLiteDatabase db = this.getReadableDatabase();
+        String sql = "SELECT * FROM " + TABLE_ACCOUNTS
+                + (includeArchived ? "" : " WHERE is_archived = 0")
+                + " ORDER BY is_archived ASC, CASE WHEN type='CREDIT_CARD' THEN 1 ELSE 0 END, id ASC";
+        Cursor c = db.rawQuery(sql, null);
+        if (c != null) {
+            try {
+                while (c.moveToNext()) {
+                    list.add(readAccountFromCursor(c));
+                }
+            } finally {
+                c.close();
+            }
+        }
+        return list;
+    }
+
+    public AccountItem getAccountById(long id) {
+        SQLiteDatabase db = this.getReadableDatabase();
+        Cursor c = db.rawQuery("SELECT * FROM " + TABLE_ACCOUNTS + " WHERE id = ? LIMIT 1",
+                new String[]{String.valueOf(id)});
+        if (c != null) {
+            try {
+                if (c.moveToFirst()) return readAccountFromCursor(c);
+            } finally {
+                c.close();
+            }
+        }
+        return null;
+    }
+
+    public AccountItem getDefaultAssetAccount() {
+        List<AccountItem> active = getAllAccounts(false);
+        for (AccountItem a : active) {
+            if (!a.isCreditCard()) return a;
+        }
+        if (!active.isEmpty()) return active.get(0);
+        List<AccountItem> all = getAllAccounts(true);
+        if (!all.isEmpty()) return all.get(0);
+        CurrencyItem def = getDefaultCurrency();
+        AccountItem created = new AccountItem("Cuenta Principal", AccountItem.TYPE_BANK, def.code, def.scale, 0L, 0L, 0, 0, "🏦", "#5E72E4");
+        created.id = insertOrUpdateAccount(created);
+        return created;
+    }
+
+    private AccountItem readAccountFromCursor(Cursor c) {
+        AccountItem a = new AccountItem();
+        a.id = c.getLong(c.getColumnIndexOrThrow("id"));
+        a.uuid = c.getString(c.getColumnIndexOrThrow("uuid"));
+        a.name = c.getString(c.getColumnIndexOrThrow("name"));
+        a.type = c.getString(c.getColumnIndexOrThrow("type"));
+        a.currencyCode = c.getString(c.getColumnIndexOrThrow("currency_code"));
+        a.currencyScale = c.getInt(c.getColumnIndexOrThrow("currency_scale"));
+        a.initialBalanceMinor = c.getLong(c.getColumnIndexOrThrow("initial_balance_minor"));
+        a.creditLimitMinor = c.getLong(c.getColumnIndexOrThrow("credit_limit_minor"));
+        a.cutOffDay = c.getInt(c.getColumnIndexOrThrow("cut_off_day"));
+        a.paymentDueDay = c.getInt(c.getColumnIndexOrThrow("payment_due_day"));
+        a.icon = c.getString(c.getColumnIndexOrThrow("icon"));
+        a.colorHex = c.getString(c.getColumnIndexOrThrow("color_hex"));
+        a.isArchived = c.getInt(c.getColumnIndexOrThrow("is_archived"));
+        a.createdAt = c.getString(c.getColumnIndexOrThrow("created_at"));
+        return a;
+    }
+
+    public long insertOrUpdateAccount(AccountItem a) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        return insertOrUpdateAccountInTx(db, a);
+    }
+
+    public long insertOrUpdateAccountInTx(SQLiteDatabase db, AccountItem a) {
+        String uuid = (a.uuid != null && !a.uuid.trim().isEmpty()) ? a.uuid.trim() : UUID.randomUUID().toString();
+        a.uuid = uuid;
+
+        ContentValues cv = new ContentValues();
+        cv.put("uuid", uuid);
+        cv.put("name", a.name != null && !a.name.trim().isEmpty() ? a.name.trim() : "Cuenta");
+        cv.put("type", a.type != null ? a.type.toUpperCase(Locale.US) : AccountItem.TYPE_BANK);
+        cv.put("currency_code", a.currencyCode != null ? a.currencyCode.toUpperCase(Locale.US) : getDefaultCurrency().code);
+        cv.put("currency_scale", MoneyUtils.clampScale(a.currencyScale));
+        cv.put("initial_balance_minor", a.initialBalanceMinor);
+        cv.put("credit_limit_minor", Math.max(0L, a.creditLimitMinor));
+        cv.put("cut_off_day", Math.max(0, Math.min(31, a.cutOffDay)));
+        cv.put("payment_due_day", Math.max(0, Math.min(31, a.paymentDueDay)));
+        cv.put("icon", a.icon != null && !a.icon.isEmpty() ? a.icon : AccountItem.defaultIconForType(a.type));
+        cv.put("color_hex", a.colorHex != null && !a.colorHex.isEmpty() ? a.colorHex : AccountItem.defaultColorForType(a.type));
+        cv.put("is_archived", a.isArchived);
+        cv.put("created_at", a.createdAt != null && !a.createdAt.isEmpty() ? a.createdAt : getCurrentDateTime());
+
+        if (a.id > 0) {
+            db.update(TABLE_ACCOUNTS, cv, "id = ?", new String[]{String.valueOf(a.id)});
+            return a.id;
+        }
+        Cursor existing = db.rawQuery("SELECT id FROM " + TABLE_ACCOUNTS + " WHERE uuid = ? LIMIT 1", new String[]{uuid});
+        if (existing != null) {
+            try {
+                if (existing.moveToFirst()) {
+                    long eid = existing.getLong(0);
+                    db.update(TABLE_ACCOUNTS, cv, "id = ?", new String[]{String.valueOf(eid)});
+                    return eid;
+                }
+            } finally {
+                existing.close();
+            }
+        }
+        return db.insertOrThrow(TABLE_ACCOUNTS, null, cv);
+    }
+
+    /**
+     * Archives an account if it has any historical transactions/transfers/recurrences (preserving 100% of history),
+     * or deletes it if completely unused and at least one other active account exists.
+     */
+    public String archiveOrDeleteAccount(long accountId) {
+        List<AccountItem> active = getAllAccounts(false);
+        boolean isCurrentlyActive = false;
+        for (AccountItem a : active) {
+            if (a.id == accountId) { isCurrentlyActive = true; break; }
+        }
+        if (isCurrentlyActive && active.size() <= 1) {
+            throw new IllegalStateException("Debes conservar al menos una cuenta activa.");
+        }
+
+        SQLiteDatabase db = this.getWritableDatabase();
+        int refs = 0;
+        Cursor c1 = db.rawQuery("SELECT COUNT(*) FROM " + TABLE_TRANSACTIONS + " WHERE account_id = ?", new String[]{String.valueOf(accountId)});
+        if (c1 != null) { try { if (c1.moveToFirst()) refs += c1.getInt(0); } finally { c1.close(); } }
+        Cursor c2 = db.rawQuery("SELECT COUNT(*) FROM " + TABLE_FIXED + " WHERE account_id = ?", new String[]{String.valueOf(accountId)});
+        if (c2 != null) { try { if (c2.moveToFirst()) refs += c2.getInt(0); } finally { c2.close(); } }
+
+        if (refs > 0) {
+            setAccountArchived(accountId, 1);
+            return "ARCHIVED";
+        } else {
+            db.delete(TABLE_ACCOUNTS, "id = ?", new String[]{String.valueOf(accountId)});
+            return "DELETED";
+        }
+    }
+
+    public void setAccountArchived(long accountId, int archived) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        ContentValues cv = new ContentValues();
+        cv.put("is_archived", archived);
+        db.update(TABLE_ACCOUNTS, cv, "id = ?", new String[]{String.valueOf(accountId)});
+    }
+
+    /**
+     * Computes exact balance (for Asset accounts) or exact pending debt (for CREDIT_CARD accounts)
+     * in the account's own currency minor units.
+     */
+    public long getAccountBalanceOrDebtMinor(AccountItem acct) {
+        if (acct == null) return 0L;
+        SQLiteDatabase db = this.getReadableDatabase();
+
+        long incomes = 0L;
+        long expenses = 0L;
+        long transfersIn = 0L;
+        long transfersOut = 0L;
+
+        Cursor c = db.rawQuery(
+                "SELECT type, original_amount_minor, currency_code, currency_scale, base_amount_minor, base_currency_code, base_currency_scale " +
+                "FROM " + TABLE_TRANSACTIONS + " WHERE account_id = ?",
+                new String[]{String.valueOf(acct.id)});
+        if (c != null) {
+            try {
+                while (c.moveToNext()) {
+                    String type = c.getString(0);
+                    long origMinor = c.getLong(1);
+                    String origCur = c.getString(2);
+                    int origScale = c.getInt(3);
+                    long baseMinor = c.getLong(4);
+                    String baseCur = c.getString(5);
+                    int baseScale = c.getInt(6);
+
+                    long amtInAcctMinor = resolveAmountInAccountCurrency(
+                            acct, origMinor, origCur, origScale, baseMinor, baseCur, baseScale);
+
+                    if (Transaction.TYPE_INCOME.equalsIgnoreCase(type)) {
+                        incomes = MoneyUtils.safeAdd(incomes, amtInAcctMinor);
+                    } else if (Transaction.TYPE_EXPENSE.equalsIgnoreCase(type)) {
+                        expenses = MoneyUtils.safeAdd(expenses, amtInAcctMinor);
+                    } else if (Transaction.TYPE_TRANSFER_IN.equalsIgnoreCase(type)) {
+                        transfersIn = MoneyUtils.safeAdd(transfersIn, amtInAcctMinor);
+                    } else if (Transaction.TYPE_TRANSFER_OUT.equalsIgnoreCase(type)) {
+                        transfersOut = MoneyUtils.safeAdd(transfersOut, amtInAcctMinor);
+                    }
+                }
+            } finally {
+                c.close();
+            }
+        }
+
+        if (acct.isCreditCard()) {
+            return AccountLedgerUtils.computeCreditCardDebtMinor(
+                    acct.initialBalanceMinor, expenses, transfersOut, transfersIn, incomes);
+        } else {
+            return AccountLedgerUtils.computeAssetBalanceMinor(
+                    acct.initialBalanceMinor, incomes, transfersIn, expenses, transfersOut);
+        }
+    }
+
+    private long resolveAmountInAccountCurrency(
+            AccountItem acct,
+            long origMinor, String origCur, int origScale,
+            long baseMinor, String baseCur, int baseScale) {
+
+        if (acct.currencyCode.equalsIgnoreCase(origCur)) {
+            if (acct.currencyScale == origScale) return origMinor;
+            return MoneyUtils.convertMinor(origMinor, origScale, BigDecimal.ONE, acct.currencyScale);
+        }
+        if (acct.currencyCode.equalsIgnoreCase(baseCur)) {
+            if (acct.currencyScale == baseScale) return baseMinor;
+            return MoneyUtils.convertMinor(baseMinor, baseScale, BigDecimal.ONE, acct.currencyScale);
+        }
+        // Fallback: convert via base currency rate
+        CurrencyItem acctCurItem = getCurrencyByCode(acct.currencyCode);
+        if (acctCurItem != null && acctCurItem.getRateBigDecimal().compareTo(BigDecimal.ZERO) > 0) {
+            BigDecimal inv = BigDecimal.ONE.divide(acctCurItem.getRateBigDecimal(), 8, java.math.RoundingMode.HALF_UP);
+            return MoneyUtils.convertMinor(baseMinor, baseScale, inv, acct.currencyScale);
+        }
+        return MoneyUtils.convertMinor(origMinor, origScale, BigDecimal.ONE, acct.currencyScale);
+    }
+
+    /**
+     * Computes Liquid Assets, Credit Card Debt (Liability), and Net Worth (Patrimonio Neto)
+     * in the active base currency across all non-archived accounts.
+     */
+    public NetWorthSummary getNetWorthSummaryMinor() {
+        CurrencyItem baseCur = getDefaultCurrency();
+        List<AccountItem> activeAccounts = getAllAccounts(false);
+
+        long totalAssetsBase = 0L;
+        long totalCardDebtBase = 0L;
+
+        for (AccountItem acct : activeAccounts) {
+            long valMinor = getAccountBalanceOrDebtMinor(acct);
+            long valInBase;
+            if (baseCur.code.equalsIgnoreCase(acct.currencyCode)) {
+                valInBase = (baseCur.scale == acct.currencyScale)
+                        ? valMinor
+                        : MoneyUtils.convertMinor(Math.abs(valMinor), acct.currencyScale, BigDecimal.ONE, baseCur.scale) * (valMinor < 0 ? -1L : 1L);
+            } else {
+                CurrencyItem acctCur = getCurrencyByCode(acct.currencyCode);
+                BigDecimal rate = (acctCur != null) ? acctCur.getRateBigDecimal() : BigDecimal.ONE;
+                long absConv = MoneyUtils.convertMinor(Math.abs(valMinor), acct.currencyScale, rate, baseCur.scale);
+                valInBase = valMinor < 0 ? -absConv : absConv;
+            }
+
+            if (acct.isCreditCard()) {
+                totalCardDebtBase = MoneyUtils.safeAdd(totalCardDebtBase, valInBase);
+            } else {
+                totalAssetsBase = MoneyUtils.safeAdd(totalAssetsBase, valInBase);
+            }
+        }
+
+        long netWorth = AccountLedgerUtils.computeNetWorthMinor(totalAssetsBase, totalCardDebtBase);
+        return new NetWorthSummary(totalAssetsBase, totalCardDebtBase, netWorth);
+    }
+
+    // -------------------- PHASE 2: ATOMIC TRANSFERS & CARD PAYMENTS --------------------
+
+    /**
+     * Creates or updates an own-account transfer (or credit card payment) atomically in a single SQLite transaction.
+     * - Inserts/updates `transfers`
+     * - Inserts `TRANSFER_OUT` on `fromAccount` and `TRANSFER_IN` on `toAccount` (excluded from global INCOME/EXPENSE!)
+     * - Inserts explicit `EXPENSE` (`category = 'Comisiones'`) ONLY if `feeFromMinor > 0`.
+     */
+    public long saveOrUpdateTransferAtomic(
+            Long existingTransferId,
+            long fromAccountId,
+            long toAccountId,
+            long fromAmountMinor,
+            long toAmountMinor,
+            String rateDecimal,
+            long feeFromMinor,
+            String dateTimeIso,
+            String note) {
+
+        if (fromAccountId == toAccountId) {
+            throw new IllegalArgumentException("La cuenta origen y destino deben ser distintas.");
+        }
+        if (fromAmountMinor <= 0 || toAmountMinor <= 0) {
+            throw new IllegalArgumentException("El monto a transferir debe ser mayor que cero.");
+        }
+        if (feeFromMinor < 0) {
+            throw new IllegalArgumentException("La comisión no puede ser negativa.");
+        }
+
+        AccountItem fromAcct = getAccountById(fromAccountId);
+        AccountItem toAcct = getAccountById(toAccountId);
+        if (fromAcct == null || toAcct == null) {
+            throw new IllegalArgumentException("Cuenta origen o destino inexistente.");
+        }
+
+        CurrencyItem baseCur = getDefaultCurrency();
+        CurrencyItem fromCur = getCurrencyByCode(fromAcct.currencyCode);
+        CurrencyItem toCur = getCurrencyByCode(toAcct.currencyCode);
+        BigDecimal fromToBaseRate = (fromCur != null && !baseCur.code.equalsIgnoreCase(fromAcct.currencyCode))
+                ? fromCur.getRateBigDecimal() : BigDecimal.ONE;
+        BigDecimal toToBaseRate = (toCur != null && !baseCur.code.equalsIgnoreCase(toAcct.currencyCode))
+                ? toCur.getRateBigDecimal() : BigDecimal.ONE;
+
+        long fromBaseMinor = MoneyUtils.convertMinor(fromAmountMinor, fromAcct.currencyScale, fromToBaseRate, baseCur.scale);
+        long toBaseMinor = MoneyUtils.convertMinor(toAmountMinor, toAcct.currencyScale, toToBaseRate, baseCur.scale);
+        long feeBaseMinor = feeFromMinor > 0
+                ? MoneyUtils.convertMinor(feeFromMinor, fromAcct.currencyScale, fromToBaseRate, baseCur.scale) : 0L;
+
+        String cleanDate = (dateTimeIso != null && dateTimeIso.length() >= 10) ? dateTimeIso : getCurrentDateTime();
+        String monthYear = cleanDate.substring(0, 7);
+        int isCardPayment = toAcct.isCreditCard() ? 1 : 0;
+        String sourceTag = isCardPayment == 1 ? "CARD_PAYMENT" : "TRANSFER";
+        String defaultTitle = isCardPayment == 1
+                ? ("Pago de tarjeta: " + toAcct.name)
+                : ("Transferencia: " + fromAcct.name + " → " + toAcct.name);
+        String finalDesc = (note != null && !note.trim().isEmpty()) ? note.trim() : defaultTitle;
+
+        SQLiteDatabase db = this.getWritableDatabase();
+        db.beginTransaction();
+        try {
+            long transferId;
+            ContentValues tcv = new ContentValues();
+            tcv.put("from_account_id", fromAccountId);
+            tcv.put("to_account_id", toAccountId);
+            tcv.put("from_amount_minor", fromAmountMinor);
+            tcv.put("from_currency_code", fromAcct.currencyCode);
+            tcv.put("from_currency_scale", fromAcct.currencyScale);
+            tcv.put("to_amount_minor", toAmountMinor);
+            tcv.put("to_currency_code", toAcct.currencyCode);
+            tcv.put("to_currency_scale", toAcct.currencyScale);
+            tcv.put("exchange_rate_decimal", rateDecimal != null && !rateDecimal.isEmpty() ? rateDecimal : "1");
+            tcv.put("fee_amount_minor", feeFromMinor);
+            tcv.put("fee_base_amount_minor", feeBaseMinor);
+            tcv.put("date", cleanDate);
+            tcv.put("month_year", monthYear);
+            tcv.put("description", finalDesc);
+            tcv.put("is_card_payment", isCardPayment);
+
+            if (existingTransferId != null && existingTransferId > 0) {
+                transferId = existingTransferId;
+                db.update(TABLE_TRANSFERS, tcv, "id = ?", new String[]{String.valueOf(transferId)});
+                // Remove old linked legs & fee so they are recreated cleanly and atomically
+                db.delete(TABLE_TRANSACTIONS, "transfer_id = ?", new String[]{String.valueOf(transferId)});
+            } else {
+                tcv.put("uuid", UUID.randomUUID().toString());
+                tcv.put("created_at", getCurrentDateTime());
+                transferId = db.insertOrThrow(TABLE_TRANSFERS, null, tcv);
+            }
+
+            String catLabel = isCardPayment == 1 ? "Pago de Tarjeta" : "Transferencia Propia";
+
+            // Leg 1: Debit origin (TRANSFER_OUT)
+            Transaction legOut = new Transaction(
+                    UUID.randomUUID().toString(),
+                    Transaction.TYPE_TRANSFER_OUT,
+                    fromAccountId,
+                    null,
+                    transferId,
+                    fromAmountMinor,
+                    fromAcct.currencyCode,
+                    fromAcct.currencyScale,
+                    fromBaseMinor,
+                    baseCur.code,
+                    baseCur.scale,
+                    MoneyUtils.normalizeRateString(fromToBaseRate),
+                    catLabel,
+                    finalDesc + " (Salida de " + fromAcct.name + ")",
+                    cleanDate,
+                    monthYear,
+                    0,
+                    sourceTag,
+                    null
+            );
+            insertTransactionInTx(db, legOut);
+
+            // Leg 2: Credit destination (TRANSFER_IN)
+            Transaction legIn = new Transaction(
+                    UUID.randomUUID().toString(),
+                    Transaction.TYPE_TRANSFER_IN,
+                    toAccountId,
+                    null,
+                    transferId,
+                    toAmountMinor,
+                    toAcct.currencyCode,
+                    toAcct.currencyScale,
+                    toBaseMinor,
+                    baseCur.code,
+                    baseCur.scale,
+                    MoneyUtils.normalizeRateString(toToBaseRate),
+                    catLabel,
+                    finalDesc + (isCardPayment == 1 ? " (Abono a " + toAcct.name + ")" : " (Entrada a " + toAcct.name + ")"),
+                    cleanDate,
+                    monthYear,
+                    0,
+                    sourceTag,
+                    null
+            );
+            insertTransactionInTx(db, legIn);
+
+            // Optional Leg 3: Explicit transfer commission (EXPENSE)
+            if (feeFromMinor > 0) {
+                Transaction feeTx = new Transaction(
+                        UUID.randomUUID().toString(),
+                        Transaction.TYPE_EXPENSE,
+                        fromAccountId,
+                        null,
+                        transferId,
+                        feeFromMinor,
+                        fromAcct.currencyCode,
+                        fromAcct.currencyScale,
+                        feeBaseMinor,
+                        baseCur.code,
+                        baseCur.scale,
+                        MoneyUtils.normalizeRateString(fromToBaseRate),
+                        "Comisiones",
+                        "Comisión bancaria: " + finalDesc,
+                        cleanDate,
+                        monthYear,
+                        0,
+                        "TRANSFER_FEE",
+                        null
+                );
+                insertTransactionInTx(db, feeTx);
+            }
+
+            db.setTransactionSuccessful();
+            return transferId;
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    public void deleteTransferAtomic(long transferId) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        db.beginTransaction();
+        try {
+            db.delete(TABLE_TRANSACTIONS, "transfer_id = ?", new String[]{String.valueOf(transferId)});
+            db.delete(TABLE_TRANSFERS, "id = ?", new String[]{String.valueOf(transferId)});
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    public TransferItem getTransferById(long transferId) {
+        SQLiteDatabase db = this.getReadableDatabase();
+        Cursor c = db.rawQuery("SELECT * FROM " + TABLE_TRANSFERS + " WHERE id = ? LIMIT 1",
+                new String[]{String.valueOf(transferId)});
+        if (c != null) {
+            try {
+                if (c.moveToFirst()) return readTransferFromCursor(c);
+            } finally {
+                c.close();
+            }
+        }
+        return null;
+    }
+
+    public List<TransferItem> getAllTransfers() {
+        List<TransferItem> list = new ArrayList<>();
+        SQLiteDatabase db = this.getReadableDatabase();
+        Cursor c = db.rawQuery("SELECT * FROM " + TABLE_TRANSFERS + " ORDER BY id ASC", null);
+        if (c != null) {
+            try {
+                while (c.moveToNext()) list.add(readTransferFromCursor(c));
+            } finally {
+                c.close();
+            }
+        }
+        return list;
+    }
+
+    private TransferItem readTransferFromCursor(Cursor c) {
+        TransferItem tr = new TransferItem();
+        tr.id = c.getLong(c.getColumnIndexOrThrow("id"));
+        tr.uuid = c.getString(c.getColumnIndexOrThrow("uuid"));
+        tr.fromAccountId = c.getLong(c.getColumnIndexOrThrow("from_account_id"));
+        tr.toAccountId = c.getLong(c.getColumnIndexOrThrow("to_account_id"));
+        tr.fromAmountMinor = c.getLong(c.getColumnIndexOrThrow("from_amount_minor"));
+        tr.fromCurrencyCode = c.getString(c.getColumnIndexOrThrow("from_currency_code"));
+        tr.fromCurrencyScale = c.getInt(c.getColumnIndexOrThrow("from_currency_scale"));
+        tr.toAmountMinor = c.getLong(c.getColumnIndexOrThrow("to_amount_minor"));
+        tr.toCurrencyCode = c.getString(c.getColumnIndexOrThrow("to_currency_code"));
+        tr.toCurrencyScale = c.getInt(c.getColumnIndexOrThrow("to_currency_scale"));
+        tr.exchangeRateDecimal = c.getString(c.getColumnIndexOrThrow("exchange_rate_decimal"));
+        tr.feeAmountMinor = c.getLong(c.getColumnIndexOrThrow("fee_amount_minor"));
+        tr.feeBaseAmountMinor = c.getLong(c.getColumnIndexOrThrow("fee_base_amount_minor"));
+        tr.date = c.getString(c.getColumnIndexOrThrow("date"));
+        tr.monthYear = c.getString(c.getColumnIndexOrThrow("month_year"));
+        tr.description = c.getString(c.getColumnIndexOrThrow("description"));
+        tr.isCardPayment = c.getInt(c.getColumnIndexOrThrow("is_card_payment"));
+        return tr;
+    }
+
+    // -------------------- PHASE 2: CUSTOM CATEGORIES & SUBCATEGORIES --------------------
+
+    public List<CategoryItem> getAllCategories(String typeFilter, boolean includeArchived) {
+        List<CategoryItem> list = new ArrayList<>();
+        SQLiteDatabase db = this.getReadableDatabase();
+        StringBuilder sql = new StringBuilder(
+                "SELECT c.*, p.name AS parent_name FROM " + TABLE_CATEGORIES + " c " +
+                "LEFT JOIN " + TABLE_CATEGORIES + " p ON c.parent_id = p.id WHERE 1=1 ");
+        List<String> args = new ArrayList<>();
+        if (!includeArchived) {
+            sql.append("AND c.is_archived = 0 ");
+        }
+        if (typeFilter != null && !typeFilter.isEmpty()) {
+            sql.append("AND (c.type = ? OR c.type = 'BOTH') ");
+            args.add(typeFilter.toUpperCase(Locale.US));
+        }
+        sql.append("ORDER BY c.is_archived ASC, COALESCE(p.name, c.name) ASC, CASE WHEN c.parent_id IS NULL THEN 0 ELSE 1 END, c.name ASC");
+
+        Cursor c = db.rawQuery(sql.toString(), args.toArray(new String[0]));
+        if (c != null) {
+            try {
+                while (c.moveToNext()) {
+                    CategoryItem item = new CategoryItem();
+                    item.id = c.getLong(c.getColumnIndexOrThrow("id"));
+                    item.uuid = c.getString(c.getColumnIndexOrThrow("uuid"));
+                    item.name = c.getString(c.getColumnIndexOrThrow("name"));
+                    item.type = c.getString(c.getColumnIndexOrThrow("type"));
+                    int pIdx = c.getColumnIndex("parent_id");
+                    if (pIdx >= 0 && !c.isNull(pIdx)) item.parentId = c.getLong(pIdx);
+                    int pNameIdx = c.getColumnIndex("parent_name");
+                    if (pNameIdx >= 0 && !c.isNull(pNameIdx)) item.parentName = c.getString(pNameIdx);
+                    item.icon = c.getString(c.getColumnIndexOrThrow("icon"));
+                    item.colorHex = c.getString(c.getColumnIndexOrThrow("color_hex"));
+                    item.isArchived = c.getInt(c.getColumnIndexOrThrow("is_archived"));
+                    list.add(item);
+                }
+            } finally {
+                c.close();
+            }
+        }
+        return list;
+    }
+
+    public List<CategoryItem> getTopLevelCategories(String typeFilter) {
+        List<CategoryItem> all = getAllCategories(typeFilter, false);
+        List<CategoryItem> roots = new ArrayList<>();
+        for (CategoryItem c : all) {
+            if (c.parentId == null) roots.add(c);
+        }
+        return roots;
+    }
+
+    public long insertOrUpdateCategory(CategoryItem item) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        return insertOrUpdateCategoryInTx(db, item);
+    }
+
+    public long insertOrUpdateCategoryInTx(SQLiteDatabase db, CategoryItem item) {
+        String uuid = (item.uuid != null && !item.uuid.trim().isEmpty()) ? item.uuid.trim() : UUID.randomUUID().toString();
+        item.uuid = uuid;
+
+        ContentValues cv = new ContentValues();
+        cv.put("uuid", uuid);
+        cv.put("name", item.name != null ? item.name.trim() : "Categoría");
+        cv.put("type", item.type != null ? item.type.toUpperCase(Locale.US) : CategoryItem.TYPE_EXPENSE);
+        if (item.parentId != null && item.parentId > 0) {
+            cv.put("parent_id", item.parentId);
+        } else {
+            cv.putNull("parent_id");
+        }
+        cv.put("icon", item.icon != null ? item.icon : "•");
+        cv.put("color_hex", item.colorHex != null ? item.colorHex : "#5E72E4");
+        cv.put("is_archived", item.isArchived);
+
+        if (item.id > 0) {
+            db.update(TABLE_CATEGORIES, cv, "id = ?", new String[]{String.valueOf(item.id)});
+            return item.id;
+        }
+        return db.insertOrThrow(TABLE_CATEGORIES, null, cv);
+    }
+
+    /**
+     * Archives used categories instead of deleting historical references!
+     */
+    public String archiveOrDeleteCategory(CategoryItem cat) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        int used = 0;
+        Cursor c1 = db.rawQuery(
+                "SELECT COUNT(*) FROM " + TABLE_TRANSACTIONS + " WHERE category_id = ? OR LOWER(TRIM(category)) = LOWER(TRIM(?))",
+                new String[]{String.valueOf(cat.id), cat.getFullDisplayName()});
+        if (c1 != null) { try { if (c1.moveToFirst()) used += c1.getInt(0); } finally { c1.close(); } }
+
+        Cursor c2 = db.rawQuery("SELECT COUNT(*) FROM " + TABLE_CATEGORIES + " WHERE parent_id = ?",
+                new String[]{String.valueOf(cat.id)});
+        if (c2 != null) { try { if (c2.moveToFirst()) used += c2.getInt(0); } finally { c2.close(); } }
+
+        if (used > 0) {
+            setCategoryArchived(cat.id, 1);
+            return "ARCHIVED";
+        } else {
+            db.delete(TABLE_CATEGORIES, "id = ?", new String[]{String.valueOf(cat.id)});
+            return "DELETED";
+        }
+    }
+
+    public void setCategoryArchived(long catId, int archived) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        ContentValues cv = new ContentValues();
+        cv.put("is_archived", archived);
+        db.update(TABLE_CATEGORIES, cv, "id = ?", new String[]{String.valueOf(catId)});
+    }
+
+    // -------------------- PHASE 2: LOCAL MERCHANT RULES --------------------
+
+    public long upsertMerchantRule(String merchantRaw, String targetCategory, Long targetAccountId) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        return upsertMerchantRuleInTx(db, merchantRaw, targetCategory, targetAccountId);
+    }
+
+    public long upsertMerchantRuleInTx(SQLiteDatabase db, String merchantRaw, String targetCategory, Long targetAccountId) {
+        String pattern = MerchantRuleItem.normalizePattern(merchantRaw);
+        if (pattern.length() < 2) return -1L;
+
+        ContentValues cv = new ContentValues();
+        cv.put("merchant_pattern", pattern);
+        cv.put("target_category", targetCategory != null && !targetCategory.trim().isEmpty() ? targetCategory.trim() : "Compras");
+        if (targetAccountId != null && targetAccountId > 0) {
+            cv.put("target_account_id", targetAccountId);
+        } else {
+            cv.putNull("target_account_id");
+        }
+        cv.put("updated_at", getCurrentDateTime());
+
+        Cursor c = db.rawQuery("SELECT id FROM " + TABLE_MERCHANT_RULES + " WHERE merchant_pattern = ? LIMIT 1",
+                new String[]{pattern});
+        long existingId = -1L;
+        if (c != null) {
+            try { if (c.moveToFirst()) existingId = c.getLong(0); } finally { c.close(); }
+        }
+        if (existingId > 0) {
+            db.update(TABLE_MERCHANT_RULES, cv, "id = ?", new String[]{String.valueOf(existingId)});
+            return existingId;
+        }
+        cv.put("uuid", UUID.randomUUID().toString());
+        return db.insertOrThrow(TABLE_MERCHANT_RULES, null, cv);
+    }
+
+    public MerchantRuleItem findMatchingMerchantRule(String merchantText) {
+        String norm = MerchantRuleItem.normalizePattern(merchantText);
+        if (norm.isEmpty()) return null;
+
+        List<MerchantRuleItem> all = getAllMerchantRules();
+        // Longest pattern match wins for specificity (e.g. "uber eats" beats "uber")
+        MerchantRuleItem best = null;
+        for (MerchantRuleItem r : all) {
+            if (r.merchantPattern != null && !r.merchantPattern.isEmpty() && norm.contains(r.merchantPattern)) {
+                if (best == null || r.merchantPattern.length() > best.merchantPattern.length()) {
+                    best = r;
+                }
+            }
+        }
+        return best;
+    }
+
+    public List<MerchantRuleItem> getAllMerchantRules() {
+        List<MerchantRuleItem> list = new ArrayList<>();
+        SQLiteDatabase db = this.getReadableDatabase();
+        Cursor c = db.rawQuery(
+                "SELECT r.*, a.name AS acct_name FROM " + TABLE_MERCHANT_RULES + " r " +
+                "LEFT JOIN " + TABLE_ACCOUNTS + " a ON r.target_account_id = a.id ORDER BY r.merchant_pattern ASC",
+                null);
+        if (c != null) {
+            try {
+                while (c.moveToNext()) {
+                    MerchantRuleItem item = new MerchantRuleItem();
+                    item.id = c.getLong(c.getColumnIndexOrThrow("id"));
+                    item.uuid = c.getString(c.getColumnIndexOrThrow("uuid"));
+                    item.merchantPattern = c.getString(c.getColumnIndexOrThrow("merchant_pattern"));
+                    item.targetCategory = c.getString(c.getColumnIndexOrThrow("target_category"));
+                    int aIdx = c.getColumnIndex("target_account_id");
+                    if (aIdx >= 0 && !c.isNull(aIdx)) item.targetAccountId = c.getLong(aIdx);
+                    int aNameIdx = c.getColumnIndex("acct_name");
+                    if (aNameIdx >= 0 && !c.isNull(aNameIdx)) item.targetAccountName = c.getString(aNameIdx);
+                    item.updatedAt = c.getString(c.getColumnIndexOrThrow("updated_at"));
+                    list.add(item);
+                }
+            } finally {
+                c.close();
+            }
+        }
+        return list;
+    }
+
+    public void deleteMerchantRule(long id) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        db.delete(TABLE_MERCHANT_RULES, "id = ?", new String[]{String.valueOf(id)});
     }
 
     // -------------------- HELPER DATES --------------------

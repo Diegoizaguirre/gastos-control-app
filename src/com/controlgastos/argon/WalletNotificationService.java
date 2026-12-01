@@ -35,6 +35,7 @@ public class WalletNotificationService extends NotificationListenerService {
     public static final String EXTRA_PREFILL_AMOUNT_MINOR = "extra_prefill_amount_minor";
     public static final String EXTRA_PREFILL_CURRENCY = "extra_prefill_currency";
     public static final String EXTRA_PREFILL_KIND = "extra_prefill_kind";
+    public static final String EXTRA_PREFILL_ACCOUNT_ID = "extra_prefill_account_id";
 
     public static final String KIND_TRANSPORT = "TRANSPORT";
     public static final String KIND_DELIVERY = "DELIVERY";
@@ -254,7 +255,13 @@ public class WalletNotificationService extends NotificationListenerService {
         String rawMerchant = extractMerchant(title, text);
         if (rawMerchant.isEmpty()) rawMerchant = "Comercio con Tarjeta";
         String merchant = NotificationIdempotencyUtils.sanitizeMerchantHint(rawMerchant);
-        String inferredCategory = NotificationIdempotencyUtils.inferFinancialCategory(merchant, "Compras");
+
+        // Consult editable local merchant_rules first (learned offline from user corrections)
+        MerchantRuleItem rule = db.findMatchingMerchantRule(merchant);
+        String inferredCategory = (rule != null && rule.targetCategory != null && !rule.targetCategory.isEmpty())
+                ? rule.targetCategory
+                : NotificationIdempotencyUtils.inferFinancialCategory(merchant, "Compras");
+        Long ruleAccountId = (rule != null) ? rule.targetAccountId : null;
 
         CurrencyItem cur = (parsed.detectedCurrencyCode != null)
                 ? db.getCurrencyByCode(parsed.detectedCurrencyCode)
@@ -297,6 +304,7 @@ public class WalletNotificationService extends NotificationListenerService {
             p.appName = "Google Wallet";
             p.merchantHint = merchant;
             p.suggestedCategory = inferredCategory;
+            p.suggestedAccountId = ruleAccountId;
             p.detectedAmountMinor = Math.max(0L, origMinor);
             p.detectedCurrencyCode = cur.code;
             p.detectedCurrencyScale = cur.scale;
@@ -321,9 +329,15 @@ public class WalletNotificationService extends NotificationListenerService {
         String nowTs = DatabaseHelper.getCurrentDateTime();
         String currentMonth = DatabaseHelper.getCurrentMonthYear();
 
+        Long targetAcctId = (ruleAccountId != null && ruleAccountId > 0)
+                ? ruleAccountId : db.getDefaultAssetAccount().id;
+
         Transaction t = new Transaction(
                 txUuid,
                 Transaction.TYPE_EXPENSE,
+                targetAcctId,
+                null,
+                null,
                 origMinor,
                 cur.code,
                 cur.scale,
@@ -349,6 +363,7 @@ public class WalletNotificationService extends NotificationListenerService {
         savedItem.appName = "Google Wallet";
         savedItem.merchantHint = merchant;
         savedItem.suggestedCategory = inferredCategory;
+        savedItem.suggestedAccountId = targetAcctId;
         savedItem.detectedAmountMinor = origMinor;
         savedItem.detectedCurrencyCode = cur.code;
         savedItem.detectedCurrencyScale = cur.scale;
@@ -360,6 +375,7 @@ public class WalletNotificationService extends NotificationListenerService {
 
         showWalletSuccessNotification(context, merchant, origMinor, cur, inferredCategory);
         BudgetManager.checkBudgetAndNotify(context);
+        BudgetManager.checkCreditCardAlerts(context, targetAcctId);
         notifyTransactionAddedUI();
         return true;
     }
@@ -462,6 +478,12 @@ public class WalletNotificationService extends NotificationListenerService {
             iconRes = android.R.drawable.ic_menu_add;
         }
 
+        MerchantRuleItem appRule = db.findMatchingMerchantRule(defaultDesc + " " + appName);
+        if (appRule != null && appRule.targetCategory != null && !appRule.targetCategory.isEmpty()) {
+            category = appRule.targetCategory;
+        }
+        Long suggestedAcctId = appRule != null ? appRule.targetAccountId : null;
+
         // Also save into Review Tray as PENDING so even if the user swipes away the Android notification,
         // they can review/accept/dismiss it inside the app!
         PendingNotificationItem pending = new PendingNotificationItem();
@@ -470,6 +492,7 @@ public class WalletNotificationService extends NotificationListenerService {
         pending.appName = appName;
         pending.merchantHint = defaultDesc;
         pending.suggestedCategory = category;
+        pending.suggestedAccountId = suggestedAcctId;
         pending.detectedAmountMinor = detectedMinor;
         pending.detectedCurrencyCode = cur.code;
         pending.detectedCurrencyScale = cur.scale;
@@ -494,6 +517,9 @@ public class WalletNotificationService extends NotificationListenerService {
         openIntent.putExtra(EXTRA_PREFILL_KIND, kind);
         if (detectedMinor > 0) {
             openIntent.putExtra(EXTRA_PREFILL_AMOUNT_MINOR, detectedMinor);
+        }
+        if (suggestedAcctId != null && suggestedAcctId > 0) {
+            openIntent.putExtra(EXTRA_PREFILL_ACCOUNT_ID, suggestedAcctId);
         }
         openIntent.putExtra(EXTRA_PREFILL_CURRENCY, cur.code);
 

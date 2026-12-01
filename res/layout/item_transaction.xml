@@ -98,13 +98,30 @@
             android:textSize="10sp"
             android:visibility="gone" />
 
-        <Button
-            android:id="@+id/btnDeleteItem"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:text="✕"
-            android:textColor="@color/argon_text_muted"
-            android:textSize="12sp"
-            android:background="@null" />
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="end">
+
+            <Button
+                android:id="@+id/btnEditItem"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:text="✎"
+                android:textColor="@color/argon_primary"
+                android:textSize="12sp"
+                android:background="@null"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/btnDeleteItem"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:text="✕"
+                android:textColor="@color/argon_text_muted"
+                android:textSize="12sp"
+                android:background="@null" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

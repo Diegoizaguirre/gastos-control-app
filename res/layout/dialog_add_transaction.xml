@@ -37,7 +37,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:layout_marginTop="12dp">
+            android:layout_marginTop="10dp">
 
             <RadioButton
                 android:id="@+id/rbExpense"
@@ -58,6 +58,44 @@
                 android:textColor="@color/argon_success"
                 android:textStyle="bold" />
         </RadioGroup>
+
+        <!-- Account / Credit Card Selector -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="CUENTA O TARJETA"
+            android:textColor="@color/argon_text_muted"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:layout_marginTop="10dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginTop="4dp">
+
+            <Spinner
+                android:id="@+id/spTransactionAccount"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_card"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp" />
+
+            <Button
+                android:id="@+id/btnQuickAddAccount"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:text="+"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:textColor="#FFFFFF"
+                android:background="@drawable/bg_button_primary"
+                android:layout_marginLeft="6dp" />
+        </LinearLayout>
 
         <!-- Currency Selector -->
         <TextView
@@ -148,7 +186,7 @@
             android:layout_width="match_parent"
             android:layout_height="44dp"
             android:inputType="textCapSentences"
-            android:hint="Ej. Supermercado, Almuerzo, Viaje Uber..."
+            android:hint="Ej. Supermercado La Torre, Uber, Almuerzo..."
             android:textColor="@color/argon_text_title"
             android:textSize="14sp"
             android:background="@drawable/bg_card"
@@ -156,29 +194,67 @@
             android:paddingRight="12dp"
             android:layout_marginTop="4dp" />
 
-        <!-- Category -->
+        <!-- Category Selector + Custom -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="CATEGORÍA"
+            android:text="CATEGORÍA / SUBCATEGORÍA"
             android:textColor="@color/argon_text_muted"
             android:textSize="11sp"
             android:textStyle="bold"
             android:layout_marginTop="10dp" />
 
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginTop="4dp">
+
+            <Spinner
+                android:id="@+id/spTransactionCategorySpinner"
+                android:layout_width="0dp"
+                android:layout_height="42dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_card"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp" />
+
+            <Button
+                android:id="@+id/btnQuickAddCategory"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:text="+"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:textColor="#FFFFFF"
+                android:background="@drawable/bg_button_primary"
+                android:layout_marginLeft="6dp" />
+        </LinearLayout>
+
         <EditText
             android:id="@+id/etCategory"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="42dp"
             android:inputType="textCapSentences"
-            android:hint="Alimentación, Transporte, Ocio..."
+            android:hint="O escribe una categoría..."
             android:text="General"
             android:textColor="@color/argon_text_title"
-            android:textSize="14sp"
+            android:textSize="13sp"
             android:background="@drawable/bg_card"
             android:paddingLeft="12dp"
             android:paddingRight="12dp"
             android:layout_marginTop="4dp" />
+
+        <!-- Local Merchant Rule Checkbox -->
+        <CheckBox
+            android:id="@+id/cbRememberMerchantRule"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Recordar categoría y cuenta para este comercio (regla local)"
+            android:textColor="@color/argon_text_body"
+            android:textSize="12sp"
+            android:layout_marginTop="8dp" />
 
         <!-- Fixed Recurring Checkbox -->
         <CheckBox
@@ -187,15 +263,15 @@
             android:layout_height="wrap_content"
             android:text="Hacer recurrente mensual (Fijo cada mes)"
             android:textColor="@color/argon_primary"
-            android:textSize="13sp"
-            android:layout_marginTop="10dp" />
+            android:textSize="12sp"
+            android:layout_marginTop="4dp" />
 
         <!-- Action Buttons -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:layout_marginTop="16dp">
+            android:layout_marginTop="14dp">
 
             <Button
                 android:id="@+id/btnCancelTransaction"
