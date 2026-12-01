@@ -11,6 +11,7 @@
         android:padding="20dp">
 
         <TextView
+            android:id="@+id/tvFixedDialogTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Nuevo Movimiento Fijo"
@@ -21,7 +22,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Se aplicará automáticamente a tus finanzas cada mes."
+            android:text="Se aplicará de forma exacta cada mes (si eliges día 29, 30 o 31 se ajusta al último día válido del mes)."
             android:textColor="@color/argon_text_body"
             android:textSize="12sp"
             android:layout_marginTop="2dp" />
@@ -68,6 +69,29 @@
             android:layout_height="44dp"
             android:inputType="textCapSentences"
             android:hint="Ej. Alquiler, Salario, Netflix, Internet..."
+            android:textColor="@color/argon_text_title"
+            android:textSize="14sp"
+            android:background="@drawable/bg_card"
+            android:paddingLeft="12dp"
+            android:paddingRight="12dp"
+            android:layout_marginTop="4dp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="CATEGORÍA"
+            android:textColor="@color/argon_text_muted"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:layout_marginTop="10dp" />
+
+        <EditText
+            android:id="@+id/etFixedCategory"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:inputType="textCapSentences"
+            android:text="Fijo Mensual"
+            android:hint="Vivienda, Suscripciones, Salario..."
             android:textColor="@color/argon_text_title"
             android:textSize="14sp"
             android:background="@drawable/bg_card"

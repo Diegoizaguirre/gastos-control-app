@@ -25,23 +25,27 @@ public class ReminderManager {
     }
 
     public static void scheduleReminder(Context context, ReminderItem item) {
+        // Always cancel any stale PendingIntent for this ID before re-scheduling
+        cancelReminder(context, item.id);
         if (item.isPaid == 1 || item.notifyEnabled == 0) return;
 
         AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
 
         try {
-            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault());
+            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
             Date targetDate = sdf.parse(item.dueDate + " " + item.dueTime);
             if (targetDate == null) return;
 
             long triggerTime = targetDate.getTime();
-            if (triggerTime <= System.currentTimeMillis()) {
-                // If it's in the past and monthly recurring, add a month
+            long now = System.currentTimeMillis();
+            if (triggerTime <= now) {
                 if (item.recurringMonthly == 1) {
                     Calendar cal = Calendar.getInstance();
                     cal.setTime(targetDate);
-                    cal.add(Calendar.MONTH, 1);
+                    while (cal.getTimeInMillis() <= now) {
+                        cal.add(Calendar.MONTH, 1);
+                    }
                     triggerTime = cal.getTimeInMillis();
                 } else {
                     return; // Past one-time reminder
@@ -52,7 +56,9 @@ public class ReminderManager {
             intent.setAction(ReminderReceiver.ACTION_REMINDER);
             intent.putExtra("reminder_id", item.id);
             intent.putExtra("title", item.title);
-            intent.putExtra("amount", item.amount);
+            intent.putExtra("amount_minor", item.amountMinor);
+            intent.putExtra("currency_code", item.currencyCode);
+            intent.putExtra("currency_scale", item.currencyScale);
 
             PendingIntent pi = PendingIntent.getBroadcast(
                     context,
@@ -61,9 +67,7 @@ public class ReminderManager {
                     PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? 0x04000000 : 0));
 
             setAlarmSafe(am, triggerTime, pi);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+        } catch (Exception ignored) {}
     }
 
     public static void cancelReminder(Context context, long reminderId) {
@@ -109,7 +113,6 @@ public class ReminderManager {
         cal.set(Calendar.SECOND, 0);
         cal.set(Calendar.MILLISECOND, 0);
 
-        // If today's time has already passed, schedule for tomorrow
         if (cal.getTimeInMillis() <= System.currentTimeMillis() + 5000) {
             cal.add(Calendar.DAY_OF_YEAR, 1);
         }
@@ -151,8 +154,10 @@ public class ReminderManager {
         DatabaseHelper db = DatabaseHelper.getInstance(context);
         List<ReminderItem> list = db.getAllReminders();
         for (ReminderItem item : list) {
-            if (item.isPaid == 0) {
+            if (item.isPaid == 0 && item.notifyEnabled == 1) {
                 scheduleReminder(context, item);
+            } else {
+                cancelReminder(context, item.id);
             }
         }
         scheduleDailyCheckin(context);

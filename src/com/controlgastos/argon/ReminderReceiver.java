@@ -25,22 +25,25 @@ public class ReminderReceiver extends BroadcastReceiver {
         if (intent == null) return;
 
         String action = intent.getAction();
-        if (Intent.ACTION_BOOT_COMPLETED.equals(action)) {
-            // Restore all active reminders and daily check-in after reboot
+        if (Intent.ACTION_BOOT_COMPLETED.equals(action)
+                || Intent.ACTION_TIMEZONE_CHANGED.equals(action)
+                || Intent.ACTION_TIME_CHANGED.equals(action)) {
+            // Reconcile all active reminders and daily check-in on reboot, timezone change, or clock change
             ReminderManager.rescheduleAll(context);
             return;
         }
 
         if (ACTION_DAILY_CHECKIN.equals(action)) {
             showDailyCheckinNotification(context);
-            // Schedule the next occurrence for tomorrow
             ReminderManager.scheduleDailyCheckin(context);
             return;
         }
 
         long reminderId = intent.getLongExtra("reminder_id", -1);
         String title = intent.getStringExtra("title");
-        double amount = intent.getDoubleExtra("amount", 0);
+        long amountMinor = intent.getLongExtra("amount_minor", 0L);
+        String curCode = intent.getStringExtra("currency_code");
+        int curScale = intent.getIntExtra("currency_scale", 2);
 
         if (title == null || title.isEmpty()) {
             title = "Recordatorio de Pago";
@@ -62,7 +65,14 @@ public class ReminderReceiver extends BroadcastReceiver {
         Notification.Builder builder = BudgetManager.createBuilderCompat(context, CHANNEL_REMINDERS);
 
         DatabaseHelper db = DatabaseHelper.getInstance(context);
-        String contentText = String.format(Locale.getDefault(), "Tienes un gasto programado de %s pendiente de pago.", db.formatBaseMoney(amount));
+        if (curCode == null || curCode.isEmpty()) {
+            CurrencyItem def = db.getDefaultCurrency();
+            curCode = def.code;
+            curScale = def.scale;
+        }
+        String sym = db.getCurrencySymbol(curCode);
+        String formattedAmt = MoneyUtils.formatMoneyWithCode(amountMinor, curScale, sym, curCode);
+        String contentText = "Tienes un pago programado de " + formattedAmt + " pendiente.";
 
         builder.setContentTitle("⏰ Recordatorio: " + title)
                 .setContentText(contentText)

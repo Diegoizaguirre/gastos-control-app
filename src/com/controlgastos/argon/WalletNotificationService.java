@@ -12,10 +12,15 @@ import android.os.Looper;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 
+import java.math.BigDecimal;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -23,12 +28,13 @@ public class WalletNotificationService extends NotificationListenerService {
 
     public static final String EXTRA_OPEN_ACTION = "extra_open_action";
     public static final String ACTION_APP_EXPENSE_PROMPT = "ACTION_APP_EXPENSE_PROMPT";
+    public static final String ACTION_OPEN_REVIEW_TRAY = "ACTION_OPEN_REVIEW_TRAY";
     public static final String EXTRA_PREFILL_APP = "extra_prefill_app";
     public static final String EXTRA_PREFILL_DESC = "extra_prefill_desc";
     public static final String EXTRA_PREFILL_CATEGORY = "extra_prefill_category";
-    public static final String EXTRA_PREFILL_AMOUNT = "extra_prefill_amount";
+    public static final String EXTRA_PREFILL_AMOUNT_MINOR = "extra_prefill_amount_minor";
     public static final String EXTRA_PREFILL_CURRENCY = "extra_prefill_currency";
-    public static final String EXTRA_PREFILL_KIND = "extra_prefill_kind"; // TRANSPORT, DELIVERY, SHOPPING
+    public static final String EXTRA_PREFILL_KIND = "extra_prefill_kind";
 
     public static final String KIND_TRANSPORT = "TRANSPORT";
     public static final String KIND_DELIVERY = "DELIVERY";
@@ -37,7 +43,6 @@ public class WalletNotificationService extends NotificationListenerService {
     private static final String CHANNEL_WALLET = "argon_wallet_channel";
     private static final String CHANNEL_APP_PROMPT = "argon_app_expense_prompt_channel";
 
-    // In-process listener to avoid global system broadcasts
     public interface OnTransactionAddedListener {
         void onTransactionAdded();
     }
@@ -60,8 +65,6 @@ public class WalletNotificationService extends NotificationListenerService {
         }
     }
 
-    // Strict Package Allowlist: Only notifications from these known apps are inspected.
-    // Personal messages, SMS, email, and unlisted apps are NEVER read.
     private static final String[] WALLET_PACKAGES = {
             "com.google.android.apps.walletnfcrel",
             "com.google.commerce.tapandpay.android",
@@ -74,7 +77,6 @@ public class WalletNotificationService extends NotificationListenerService {
     private static final Map<String, String> SHOPPING_PACKAGES = new HashMap<>();
 
     static {
-        // Transporte
         TRANSPORT_PACKAGES.put("com.ubercab", "Uber");
         TRANSPORT_PACKAGES.put("com.ubercab.uberlite", "Uber Lite");
         TRANSPORT_PACKAGES.put("com.didiglobal.passenger", "DiDi");
@@ -86,7 +88,6 @@ public class WalletNotificationService extends NotificationListenerService {
         TRANSPORT_PACKAGES.put("com.taxis99", "99");
         TRANSPORT_PACKAGES.put("com.yango.android", "Yango");
 
-        // Comida y Delivery
         DELIVERY_PACKAGES.put("com.pedidosya", "PedidosYa");
         DELIVERY_PACKAGES.put("com.ubercab.eats", "Uber Eats");
         DELIVERY_PACKAGES.put("com.grability.rappi", "Rappi");
@@ -106,7 +107,6 @@ public class WalletNotificationService extends NotificationListenerService {
         DELIVERY_PACKAGES.put("com.bk.mexico", "Burger King");
         DELIVERY_PACKAGES.put("com.yum.kfc", "KFC");
 
-        // Compras, Supermercados y E-commerce
         SHOPPING_PACKAGES.put("com.mercadolibre", "Mercado Libre");
         SHOPPING_PACKAGES.put("com.mercadopago.wallet", "Mercado Pago");
         SHOPPING_PACKAGES.put("com.amazon.mShop.android.shopping", "Amazon");
@@ -136,8 +136,6 @@ public class WalletNotificationService extends NotificationListenerService {
         SHOPPING_PACKAGES.put("com.instacart.client", "Instacart");
     }
 
-    private static long lastProcessedTimestamp = 0;
-    private static String lastProcessedKey = "";
     private static final Map<String, Long> lastAppPromptTimestamps = new HashMap<>();
 
     @Override
@@ -147,18 +145,22 @@ public class WalletNotificationService extends NotificationListenerService {
         String packageName = sbn.getPackageName();
         if (packageName == null || packageName.equals(getPackageName())) return;
 
-        // 1. Check strict allowlist BEFORE ever reading notification extras (privacy-first)
+        // 1. Strict allowlist check BEFORE touching notification extras
         boolean isWalletPkg = isWalletPackage(packageName);
         String transportApp = TRANSPORT_PACKAGES.get(packageName);
         String deliveryApp = DELIVERY_PACKAGES.get(packageName);
         String shoppingApp = SHOPPING_PACKAGES.get(packageName);
 
         if (!isWalletPkg && transportApp == null && deliveryApp == null && shoppingApp == null) {
-            return; // Ignore all other apps completely (SMS, WhatsApp, Email, OTPs, etc.)
+            return;
         }
 
         Notification notification = sbn.getNotification();
         if (notification == null) return;
+        // Ignore ongoing progress bars (e.g. "Driver is 4 mins away" persistent progress bar)
+        if ((notification.flags & Notification.FLAG_ONGOING_EVENT) != 0 && !isWalletPkg) {
+            return;
+        }
 
         Bundle extras = notification.extras;
         if (extras == null) return;
@@ -173,37 +175,37 @@ public class WalletNotificationService extends NotificationListenerService {
         String combined = (title + " " + text + " " + bigText).trim();
         if (combined.isEmpty()) return;
 
-        // 2. Google Wallet auto-capture
+        String sbnKey = Build.VERSION.SDK_INT >= 20 ? sbn.getKey() : String.valueOf(sbn.getId());
+        long postTime = sbn.getPostTime();
+
         if (isWalletPkg) {
-            processWalletNotification(this, title, text, combined);
+            processWalletNotification(this, packageName, sbnKey, postTime, title, text, combined);
             return;
         }
 
         DatabaseHelper db = DatabaseHelper.getInstance(this);
         String lower = combined.toLowerCase(Locale.getDefault());
 
-        // 3. Transport apps (Uber, DiDi, Cabify, inDrive, Lyft...)
         if (transportApp != null) {
             if (!"1".equals(db.getSetting("transport_notif_enabled", "1"))) return;
             if (looksLikeRealTrip(lower, combined)) {
-                processAppExpensePrompt(this, transportApp, KIND_TRANSPORT, title, text, combined, false);
+                processAppExpensePrompt(this, packageName, sbnKey, postTime, transportApp, KIND_TRANSPORT, title, text, combined, false);
             }
             return;
         }
 
-        // 4. Delivery & Shopping apps (PedidosYa, Rappi, Uber Eats, Mercado Libre, Amazon, SHEIN...)
         if (!"1".equals(db.getSetting("shopping_notif_enabled", "1"))) return;
 
         if (deliveryApp != null) {
             if (looksLikeRealDeliveryOrder(lower, combined)) {
-                processAppExpensePrompt(this, deliveryApp, KIND_DELIVERY, title, text, combined, false);
+                processAppExpensePrompt(this, packageName, sbnKey, postTime, deliveryApp, KIND_DELIVERY, title, text, combined, false);
             }
             return;
         }
 
         if (shoppingApp != null) {
             if (looksLikeRealPurchase(lower, combined)) {
-                processAppExpensePrompt(this, shoppingApp, KIND_SHOPPING, title, text, combined, false);
+                processAppExpensePrompt(this, packageName, sbnKey, postTime, shoppingApp, KIND_SHOPPING, title, text, combined, false);
             }
         }
     }
@@ -213,6 +215,331 @@ public class WalletNotificationService extends NotificationListenerService {
             if (pkg.equalsIgnoreCase(packageName)) return true;
         }
         return false;
+    }
+
+    private static List<String> getKnownCurrencyCodes(DatabaseHelper db) {
+        List<String> codes = new ArrayList<>();
+        for (CurrencyItem ci : db.getAllCurrencies()) {
+            codes.add(ci.code);
+        }
+        return codes;
+    }
+
+    /**
+     * Processes a Google Wallet notification with persistent SQLite idempotency,
+     * ambiguity/probable-duplicate review tray routing, and separation of source from financial category.
+     */
+    public static boolean processWalletNotification(
+            Context context,
+            String packageName,
+            String notifKey,
+            long postTimeMillis,
+            String title,
+            String text,
+            String fullContent) {
+
+        DatabaseHelper db = DatabaseHelper.getInstance(context);
+        String fingerprint = NotificationIdempotencyUtils.computeEventFingerprint(
+                packageName, notifKey, postTimeMillis, fullContent);
+
+        // 1. Persistent idempotency across process restarts / notification updates
+        if (db.hasNotificationEvent(fingerprint)) {
+            return false;
+        }
+
+        List<String> knownCodes = getKnownCurrencyCodes(db);
+        NotificationIdempotencyUtils.ParsedNotificationAmount parsed =
+                NotificationIdempotencyUtils.parseNotificationAmount(fullContent, knownCodes);
+
+        String rawMerchant = extractMerchant(title, text);
+        if (rawMerchant.isEmpty()) rawMerchant = "Comercio con Tarjeta";
+        String merchant = NotificationIdempotencyUtils.sanitizeMerchantHint(rawMerchant);
+        String inferredCategory = NotificationIdempotencyUtils.inferFinancialCategory(merchant, "Compras");
+
+        CurrencyItem cur = (parsed.detectedCurrencyCode != null)
+                ? db.getCurrencyByCode(parsed.detectedCurrencyCode)
+                : db.getDefaultCurrency();
+        if (cur == null) cur = db.getDefaultCurrency();
+
+        long origMinor = 0L;
+        if (parsed.found && parsed.amountMajor.compareTo(BigDecimal.ZERO) > 0) {
+            try {
+                origMinor = MoneyUtils.majorToMinor(parsed.amountMajor, cur.scale);
+            } catch (Exception e) {
+                origMinor = 0L;
+            }
+        }
+
+        // Check if another Wallet purchase with same merchant & amount occurred in last 3 minutes
+        String threeMinAgoIso = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+                .format(new Date(System.currentTimeMillis() - 180000L));
+        boolean recentSimilar = (origMinor > 0)
+                && db.hasRecentSimilarWalletTransaction(merchant, origMinor, cur.code, threeMinAgoIso);
+
+        boolean autoSaveEnabled = "1".equals(db.getSetting("wallet_auto_save", "1"));
+        boolean needsReview = !parsed.found || origMinor <= 0 || parsed.ambiguous || recentSimilar || !autoSaveEnabled;
+
+        if (needsReview) {
+            String reason = parsed.ambiguityReason;
+            if (reason == null || reason.isEmpty()) {
+                if (recentSimilar) {
+                    reason = "Posible compra repetida cercana (confirma si fueron 2 cargos legítimos)";
+                } else if (!autoSaveEnabled) {
+                    reason = "Revisión manual activada por el usuario";
+                } else {
+                    reason = "Importe o moneda requiere confirmación";
+                }
+            }
+
+            PendingNotificationItem p = new PendingNotificationItem();
+            p.eventFingerprint = fingerprint;
+            p.sourceType = "GOOGLE_WALLET";
+            p.appName = "Google Wallet";
+            p.merchantHint = merchant;
+            p.suggestedCategory = inferredCategory;
+            p.detectedAmountMinor = Math.max(0L, origMinor);
+            p.detectedCurrencyCode = cur.code;
+            p.detectedCurrencyScale = cur.scale;
+            p.ambiguityReason = reason;
+            p.status = PendingNotificationItem.STATUS_PENDING;
+            p.createdAt = DatabaseHelper.getCurrentDateTime();
+
+            db.insertPendingNotification(p);
+            db.recordNotificationEvent(fingerprint, packageName, postTimeMillis, "QUEUED_REVIEW", null);
+
+            showWalletReviewNotification(context, merchant, origMinor, cur, reason);
+            notifyTransactionAddedUI();
+            return true;
+        }
+
+        // Unambiguous & reliable: save transaction with financial category (NOT 'Google Wallet') + allow Undo in Review Tray
+        CurrencyItem baseCur = db.getDefaultCurrency();
+        BigDecimal rate = baseCur.code.equalsIgnoreCase(cur.code) ? BigDecimal.ONE : cur.getRateBigDecimal();
+        long baseMinor = MoneyUtils.convertMinor(origMinor, cur.scale, rate, baseCur.scale);
+
+        String txUuid = UUID.randomUUID().toString();
+        String nowTs = DatabaseHelper.getCurrentDateTime();
+        String currentMonth = DatabaseHelper.getCurrentMonthYear();
+
+        Transaction t = new Transaction(
+                txUuid,
+                Transaction.TYPE_EXPENSE,
+                origMinor,
+                cur.code,
+                cur.scale,
+                baseMinor,
+                baseCur.code,
+                baseCur.scale,
+                MoneyUtils.normalizeRateString(rate),
+                inferredCategory,
+                merchant,
+                nowTs,
+                currentMonth,
+                0,
+                "GOOGLE_WALLET",
+                null
+        );
+        db.insertTransaction(t);
+        db.recordNotificationEvent(fingerprint, packageName, postTimeMillis, "AUTO_SAVED", txUuid);
+
+        // Also place in tray as AUTO_SAVED so user can Undo or Edit category/amount with 1 tap!
+        PendingNotificationItem savedItem = new PendingNotificationItem();
+        savedItem.eventFingerprint = fingerprint;
+        savedItem.sourceType = "GOOGLE_WALLET";
+        savedItem.appName = "Google Wallet";
+        savedItem.merchantHint = merchant;
+        savedItem.suggestedCategory = inferredCategory;
+        savedItem.detectedAmountMinor = origMinor;
+        savedItem.detectedCurrencyCode = cur.code;
+        savedItem.detectedCurrencyScale = cur.scale;
+        savedItem.ambiguityReason = "Registrado automáticamente • Puedes editar o deshacer";
+        savedItem.status = PendingNotificationItem.STATUS_AUTO_SAVED;
+        savedItem.createdAt = nowTs;
+        savedItem.linkedTransactionUuid = txUuid;
+        db.insertPendingNotification(savedItem);
+
+        showWalletSuccessNotification(context, merchant, origMinor, cur, inferredCategory);
+        BudgetManager.checkBudgetAndNotify(context);
+        notifyTransactionAddedUI();
+        return true;
+    }
+
+    /**
+     * Backwards-compatible simulation helper for UI test dialog.
+     */
+    public static boolean processWalletNotification(Context context, String title, String text, String fullContent) {
+        long now = System.currentTimeMillis();
+        return processWalletNotification(
+                context,
+                "com.google.android.apps.walletnfcrel",
+                "sim-wallet-" + now,
+                now,
+                title,
+                text,
+                fullContent
+        );
+    }
+
+    public static boolean processAppExpensePrompt(
+            Context context,
+            String packageName,
+            String notifKey,
+            long postTimeMillis,
+            String appName,
+            String kind,
+            String title,
+            String text,
+            String fullContent,
+            boolean isSimulation) {
+
+        if (appName == null || appName.trim().isEmpty()) appName = "Compra";
+        if (kind == null || kind.trim().isEmpty()) kind = KIND_SHOPPING;
+
+        DatabaseHelper db = DatabaseHelper.getInstance(context);
+        String fingerprint = NotificationIdempotencyUtils.computeEventFingerprint(
+                packageName != null ? packageName : ("sim." + appName),
+                notifKey != null ? notifKey : ("sim-" + postTimeMillis),
+                postTimeMillis,
+                fullContent);
+
+        if (!isSimulation && db.hasNotificationEvent(fingerprint)) {
+            return false;
+        }
+
+        long now = System.currentTimeMillis();
+        String cooldownKey = kind + ":" + appName.toLowerCase(Locale.US);
+        if (!isSimulation) {
+            Long lastTime = lastAppPromptTimestamps.get(cooldownKey);
+            if (lastTime != null && (now - lastTime < 180000L)) {
+                return false;
+            }
+            lastAppPromptTimestamps.put(cooldownKey, now);
+        }
+
+        List<String> knownCodes = getKnownCurrencyCodes(db);
+        NotificationIdempotencyUtils.ParsedNotificationAmount parsed =
+                NotificationIdempotencyUtils.parseNotificationAmount(fullContent, knownCodes);
+
+        CurrencyItem cur = (parsed.detectedCurrencyCode != null)
+                ? db.getCurrencyByCode(parsed.detectedCurrencyCode)
+                : db.getDefaultCurrency();
+        if (cur == null) cur = db.getDefaultCurrency();
+
+        long detectedMinor = 0L;
+        if (parsed.found && !parsed.ambiguous && parsed.amountMajor.compareTo(BigDecimal.ZERO) > 0) {
+            try {
+                detectedMinor = MoneyUtils.majorToMinor(parsed.amountMajor, cur.scale);
+            } catch (Exception ignored) {}
+        }
+
+        String category;
+        String defaultDesc;
+        String notifTitle;
+        String questionSubject;
+        String sourceTag;
+        int iconRes;
+
+        if (KIND_TRANSPORT.equals(kind)) {
+            category = "Transporte";
+            defaultDesc = "Viaje en " + appName;
+            notifTitle = "🚗 Viaje en " + appName + " detectado";
+            questionSubject = "tu viaje en " + appName;
+            sourceTag = "TRANSPORT_NOTIF";
+            iconRes = android.R.drawable.ic_menu_directions;
+        } else if (KIND_DELIVERY.equals(kind)) {
+            category = "Comida / Delivery";
+            defaultDesc = "Pedido en " + appName;
+            notifTitle = "🍔 Pedido en " + appName + " detectado";
+            questionSubject = "tu pedido de " + appName;
+            sourceTag = "DELIVERY_NOTIF";
+            iconRes = android.R.drawable.ic_menu_agenda;
+        } else {
+            category = "Compras";
+            defaultDesc = "Compra en " + appName;
+            notifTitle = "🛍️ Compra en " + appName + " detectada";
+            questionSubject = "tu compra en " + appName;
+            sourceTag = "SHOPPING_NOTIF";
+            iconRes = android.R.drawable.ic_menu_add;
+        }
+
+        // Also save into Review Tray as PENDING so even if the user swipes away the Android notification,
+        // they can review/accept/dismiss it inside the app!
+        PendingNotificationItem pending = new PendingNotificationItem();
+        pending.eventFingerprint = fingerprint;
+        pending.sourceType = sourceTag;
+        pending.appName = appName;
+        pending.merchantHint = defaultDesc;
+        pending.suggestedCategory = category;
+        pending.detectedAmountMinor = detectedMinor;
+        pending.detectedCurrencyCode = cur.code;
+        pending.detectedCurrencyScale = cur.scale;
+        pending.ambiguityReason = detectedMinor > 0 ? "Sugerencia lista para confirmar" : "Ingresa cuánto gastaste";
+        pending.status = PendingNotificationItem.STATUS_PENDING;
+        pending.createdAt = DatabaseHelper.getCurrentDateTime();
+        db.insertPendingNotification(pending);
+        db.recordNotificationEvent(fingerprint, packageName != null ? packageName : appName, postTimeMillis, "PROMPTED", null);
+        notifyTransactionAddedUI();
+
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return true;
+
+        BudgetManager.createNotificationChannelCompat(nm, CHANNEL_APP_PROMPT, "Sugerencias de Gastos (Uber, PedidosYa, Compras)", 4);
+
+        Intent openIntent = new Intent(context, MainActivity.class);
+        openIntent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
+        openIntent.putExtra(EXTRA_OPEN_ACTION, ACTION_APP_EXPENSE_PROMPT);
+        openIntent.putExtra(EXTRA_PREFILL_APP, appName);
+        openIntent.putExtra(EXTRA_PREFILL_DESC, defaultDesc);
+        openIntent.putExtra(EXTRA_PREFILL_CATEGORY, category);
+        openIntent.putExtra(EXTRA_PREFILL_KIND, kind);
+        if (detectedMinor > 0) {
+            openIntent.putExtra(EXTRA_PREFILL_AMOUNT_MINOR, detectedMinor);
+        }
+        openIntent.putExtra(EXTRA_PREFILL_CURRENCY, cur.code);
+
+        int reqCode = (int) (40000 + Math.abs(cooldownKey.hashCode() % 10000));
+        PendingIntent pi = PendingIntent.getActivity(
+                context,
+                reqCode,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? 0x04000000 : 0)
+        );
+
+        String notifMsg;
+        if (detectedMinor > 0) {
+            notifMsg = "¿Cuánto gastaste en " + questionSubject + "? Detectamos "
+                    + MoneyUtils.formatMoneyWithCode(detectedMinor, cur.scale, cur.symbol, cur.code)
+                    + ". Toca para confirmar o editar.";
+        } else {
+            notifMsg = "¿Cuánto gastaste en " + questionSubject + "? Toca aquí para añadir el gasto.";
+        }
+
+        Notification.Builder builder = BudgetManager.createBuilderCompat(context, CHANNEL_APP_PROMPT);
+        builder.setContentTitle(notifTitle)
+                .setContentText(notifMsg)
+                .setSmallIcon(iconRes)
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .setPriority(Notification.PRIORITY_HIGH)
+                .setDefaults(Notification.DEFAULT_ALL);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) {
+            builder.setStyle(new Notification.BigTextStyle().bigText(notifMsg));
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
+            builder.addAction(new Notification.Action.Builder(
+                    android.R.drawable.ic_input_add, "Registrar gasto", pi).build());
+        }
+
+        int notifId = 4100 + Math.abs(cooldownKey.hashCode() % 500);
+        nm.notify(notifId, builder.build());
+        return true;
+    }
+
+    public static boolean processAppExpensePrompt(
+            Context context, String appName, String kind, String title, String text, String fullContent, boolean isSimulation) {
+        long now = System.currentTimeMillis();
+        return processAppExpensePrompt(context, "sim." + appName, "sim-" + now, now, appName, kind, title, text, fullContent, isSimulation);
     }
 
     private static boolean isLikelyPromo(String lower) {
@@ -230,14 +557,11 @@ public class WalletNotificationService extends NotificationListenerService {
                 || lower.contains("gracias por viajar") || lower.contains("llegaste a tu destino")
                 || lower.contains("tu conductor") || lower.contains("en camino a tu destino")
                 || lower.contains("trip receipt") || lower.contains("thanks for riding");
-
         if (strongReceipt) return true;
         if (isLikelyPromo(lower)) return false;
-
         return lower.contains("viaje") || lower.contains("conductor")
                 || lower.contains("destino") || lower.contains("llegando")
-                || lower.contains("trip") || lower.contains("ride")
-                || extractAmount(original) > 0;
+                || lower.contains("trip") || lower.contains("ride");
     }
 
     private static boolean looksLikeRealDeliveryOrder(String lower, String original) {
@@ -247,13 +571,10 @@ public class WalletNotificationService extends NotificationListenerService {
                 || lower.contains("entregado") || lower.contains("pagaste")
                 || lower.contains("recibo") || lower.contains("total:")
                 || lower.contains("order confirmed") || lower.contains("delivered");
-
         if (strongOrder) return true;
         if (isLikelyPromo(lower)) return false;
-
         return lower.contains("pedido") || lower.contains("orden")
-                || lower.contains("compra") || lower.contains("cobro")
-                || extractAmount(original) > 0;
+                || lower.contains("compra") || lower.contains("cobro");
     }
 
     private static boolean looksLikeRealPurchase(String lower, String original) {
@@ -266,274 +587,89 @@ public class WalletNotificationService extends NotificationListenerService {
                 || lower.contains("factura") || lower.contains("order confirmed")
                 || lower.contains("payment sent") || lower.contains("you paid")
                 || lower.contains("shipped") || lower.contains("delivered");
-
         if (strongPurchase) return true;
         if (isLikelyPromo(lower)) return false;
-
         return lower.contains("compra") || lower.contains("pago")
-                || lower.contains("pedido") || lower.contains("cobro")
-                || extractAmount(original) > 0;
-    }
-
-    public static boolean processAppExpensePrompt(
-            Context context,
-            String appName,
-            String kind,
-            String title,
-            String text,
-            String fullContent,
-            boolean isSimulation) {
-
-        if (appName == null || appName.trim().isEmpty()) {
-            appName = "Compra";
-        }
-        if (kind == null || kind.trim().isEmpty()) {
-            kind = KIND_SHOPPING;
-        }
-
-        // Per-app cooldown of 3 minutes for real notifications so live order/trip status updates don't spam
-        long now = System.currentTimeMillis();
-        String cooldownKey = kind + ":" + appName.toLowerCase(Locale.getDefault());
-        if (!isSimulation) {
-            Long lastTime = lastAppPromptTimestamps.get(cooldownKey);
-            if (lastTime != null && (now - lastTime < 180000)) {
-                return false;
-            }
-            lastAppPromptTimestamps.put(cooldownKey, now);
-        }
-
-        DatabaseHelper db = DatabaseHelper.getInstance(context);
-        double detectedAmount = extractAmount(fullContent);
-        CurrencyItem detectedCur = detectCurrencyInText(db, fullContent);
-
-        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm == null) return false;
-
-        BudgetManager.createNotificationChannelCompat(nm, CHANNEL_APP_PROMPT, "Preguntas de Gastos (Uber, PedidosYa, Compras)", 4);
-
-        String category;
-        String defaultDesc;
-        String notifTitle;
-        String questionSubject;
-        int iconRes;
-
-        if (KIND_TRANSPORT.equals(kind)) {
-            category = "Transporte";
-            defaultDesc = "Viaje en " + appName;
-            notifTitle = "🚗 Viaje en " + appName + " detectado";
-            questionSubject = "tu viaje en " + appName;
-            iconRes = android.R.drawable.ic_menu_directions;
-        } else if (KIND_DELIVERY.equals(kind)) {
-            category = "Comida / Delivery";
-            defaultDesc = "Pedido en " + appName;
-            notifTitle = "🍔 Pedido en " + appName + " detectado";
-            questionSubject = "tu pedido de " + appName;
-            iconRes = android.R.drawable.ic_menu_agenda;
-        } else {
-            category = "Compras";
-            defaultDesc = "Compra en " + appName;
-            notifTitle = "🛍️ Compra en " + appName + " detectada";
-            questionSubject = "tu compra en " + appName;
-            iconRes = android.R.drawable.ic_menu_add;
-        }
-
-        Intent openIntent = new Intent(context, MainActivity.class);
-        openIntent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
-        openIntent.putExtra(EXTRA_OPEN_ACTION, ACTION_APP_EXPENSE_PROMPT);
-        openIntent.putExtra(EXTRA_PREFILL_APP, appName);
-        openIntent.putExtra(EXTRA_PREFILL_DESC, defaultDesc);
-        openIntent.putExtra(EXTRA_PREFILL_CATEGORY, category);
-        openIntent.putExtra(EXTRA_PREFILL_KIND, kind);
-        if (detectedAmount > 0) {
-            openIntent.putExtra(EXTRA_PREFILL_AMOUNT, detectedAmount);
-        }
-        if (detectedCur != null) {
-            openIntent.putExtra(EXTRA_PREFILL_CURRENCY, detectedCur.code);
-        }
-
-        int reqCode = (int) (40000 + Math.abs(cooldownKey.hashCode() % 10000));
-        PendingIntent pi = PendingIntent.getActivity(
-                context,
-                reqCode,
-                openIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? 0x04000000 : 0)
-        );
-
-        String notifMsg;
-        if (detectedAmount > 0 && detectedCur != null) {
-            notifMsg = String.format(Locale.getDefault(),
-                    "¿Cuánto gastaste en %s? Detectamos %s%.2f %s. Toca para confirmar o editar.",
-                    questionSubject, detectedCur.symbol, detectedAmount, detectedCur.code);
-        } else {
-            notifMsg = "¿Cuánto gastaste en " + questionSubject + "? Toca aquí para añadir el gasto.";
-        }
-
-        Notification.Builder builder = BudgetManager.createBuilderCompat(context, CHANNEL_APP_PROMPT);
-        builder.setContentTitle(notifTitle)
-                .setContentText(notifMsg)
-                .setSmallIcon(iconRes)
-                .setContentIntent(pi)
-                .setAutoCancel(true)
-                .setPriority(Notification.PRIORITY_HIGH)
-                .setDefaults(Notification.DEFAULT_ALL);
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) {
-            builder.setStyle(new Notification.BigTextStyle().bigText(notifMsg));
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
-            Notification.Action action = new Notification.Action.Builder(
-                    android.R.drawable.ic_input_add,
-                    "Registrar gasto",
-                    pi
-            ).build();
-            builder.addAction(action);
-        }
-
-        int notifId = 4100 + Math.abs(cooldownKey.hashCode() % 500);
-        nm.notify(notifId, builder.build());
-        return true;
-    }
-
-    public static boolean processWalletNotification(Context context, String title, String text, String fullContent) {
-        double originalAmount = extractAmount(fullContent);
-        if (originalAmount <= 0) {
-            return false;
-        }
-
-        // Duplicate prevention within 5 seconds
-        String currentKey = title + ":" + originalAmount;
-        long now = System.currentTimeMillis();
-        if (currentKey.equals(lastProcessedKey) && (now - lastProcessedTimestamp < 5000)) {
-            return false;
-        }
-
-        lastProcessedKey = currentKey;
-        lastProcessedTimestamp = now;
-
-        // Extract merchant/concept
-        String merchant = extractMerchant(title, text);
-        if (merchant.isEmpty()) {
-            merchant = "Compra Google Wallet";
-        }
-
-        DatabaseHelper db = DatabaseHelper.getInstance(context);
-        CurrencyItem cur = detectCurrencyInText(db, fullContent);
-        if (cur == null) cur = db.getDefaultCurrency();
-        double rate = cur.exchangeRate > 0 ? cur.exchangeRate : 1.0;
-        double convertedAmount = originalAmount * rate;
-
-        String currentDateTime = DatabaseHelper.getCurrentDateTime();
-        String currentMonth = DatabaseHelper.getCurrentMonthYear();
-
-        Transaction t = new Transaction(
-                Transaction.TYPE_EXPENSE,
-                convertedAmount,
-                "Google Wallet",
-                merchant,
-                currentDateTime,
-                currentMonth,
-                0, // not fixed
-                "GOOGLE_WALLET",
-                cur.code,
-                originalAmount,
-                rate
-        );
-
-        db.insertTransaction(t);
-
-        // Notify user about intercepted expense
-        showWalletSuccessNotification(context, merchant, originalAmount, cur);
-
-        // Check if budget limit reached
-        BudgetManager.checkBudgetAndNotify(context, convertedAmount);
-
-        // Update UI in-process without global broadcast
-        notifyTransactionAddedUI();
-
-        return true;
-    }
-
-    public static CurrencyItem detectCurrencyInText(DatabaseHelper db, String text) {
-        if (text == null || text.isEmpty()) return db.getDefaultCurrency();
-        String upper = text.toUpperCase(Locale.getDefault());
-        List<CurrencyItem> all = db.getAllCurrencies();
-        for (CurrencyItem c : all) {
-            if (c.code != null && !c.code.isEmpty() && upper.contains(c.code.toUpperCase(Locale.getDefault()))) {
-                return c;
-            }
-        }
-        if (text.contains("€")) {
-            CurrencyItem eur = db.getCurrencyByCode("EUR");
-            if (eur != null) return eur;
-        }
-        if (upper.contains("US$")) {
-            CurrencyItem usd = db.getCurrencyByCode("USD");
-            if (usd != null) return usd;
-        }
-        return db.getDefaultCurrency();
-    }
-
-    public static double extractAmount(String text) {
-        if (text == null || text.isEmpty()) return 0;
-
-        Pattern pattern = Pattern.compile("(?:[\\$€£]|MXN|USD|EUR|COP|GTQ|PEN|ARS|UYU|CLP)?\\s*([0-9]{1,3}(?:[.,][0-9]{3})*(?:[.,][0-9]{1,2}))\\s*(?:MXN|USD|EUR|COP|GTQ|PEN|ARS|UYU|CLP|pesos|dólares|dolares)?", Pattern.CASE_INSENSITIVE);
-        Matcher matcher = pattern.matcher(text);
-
-        double foundAmount = 0;
-        while (matcher.find()) {
-            try {
-                String match = matcher.group(1);
-                if (match != null) {
-                    if (match.contains(",") && match.contains(".")) {
-                        match = match.replace(",", "");
-                    } else if (match.contains(",")) {
-                        match = match.replace(",", ".");
-                    }
-                    double val = Double.parseDouble(match);
-                    if (val > 0) {
-                        foundAmount = val;
-                    }
-                }
-            } catch (Exception ignored) {}
-        }
-
-        return foundAmount;
+                || lower.contains("pedido") || lower.contains("cobro");
     }
 
     private static String extractMerchant(String title, String text) {
-        if (title != null && !title.isEmpty() && !title.equalsIgnoreCase("Google Wallet") && !title.equalsIgnoreCase("Google Pay")) {
+        if (title != null && !title.isEmpty()
+                && !title.equalsIgnoreCase("Google Wallet")
+                && !title.equalsIgnoreCase("Google Pay")
+                && !title.equalsIgnoreCase("Billetera de Google")) {
             return title.trim();
         }
-
         if (text != null && !text.isEmpty()) {
             Pattern pattern = Pattern.compile("(?:en|a|para)\\s+([^.,\\n]+)", Pattern.CASE_INSENSITIVE);
             Matcher matcher = pattern.matcher(text);
             if (matcher.find()) {
                 String m = matcher.group(1);
-                if (m != null) return m.trim();
+                if (m != null) {
+                    m = m.replaceAll("(?i)\\s+con\\s+tu\\s+tarjeta.*$", "").trim();
+                    if (!m.isEmpty()) return m;
+                }
             }
         }
-        return "Comercio Google Wallet";
+        return "Comercio con Tarjeta";
     }
 
-    private static void showWalletSuccessNotification(Context context, String merchant, double amount, CurrencyItem cur) {
+    private static void showWalletSuccessNotification(Context context, String merchant, long origMinor, CurrencyItem cur, String category) {
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
 
         BudgetManager.createNotificationChannelCompat(nm, CHANNEL_WALLET, "Detección Google Wallet", 3);
         Notification.Builder builder = BudgetManager.createBuilderCompat(context, CHANNEL_WALLET);
 
-        String sym = cur != null ? cur.symbol : "$";
-        String code = cur != null ? cur.code : "MXN";
-        String msg = String.format(Locale.getDefault(), "Gasto de %s%.2f %s en %s descontado automáticamente.", sym, amount, code, merchant);
+        Intent openIntent = new Intent(context, MainActivity.class);
+        openIntent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent pi = PendingIntent.getActivity(
+                context, 42001, openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? 0x04000000 : 0));
+
+        String formatted = MoneyUtils.formatMoneyWithCode(origMinor, cur.scale, cur.symbol, cur.code);
+        String msg = "Gasto de " + formatted + " en " + merchant + " (" + category + "). Toca para revisar o deshacer.";
 
         builder.setContentTitle("💳 Compra Wallet Registrada")
                 .setContentText(msg)
+                .setContentIntent(pi)
                 .setSmallIcon(android.R.drawable.stat_notify_more)
                 .setAutoCancel(true)
                 .setPriority(Notification.PRIORITY_DEFAULT);
 
-        nm.notify((int) System.currentTimeMillis(), builder.build());
+        nm.notify(4201, builder.build());
+    }
+
+    private static void showWalletReviewNotification(Context context, String merchant, long origMinor, CurrencyItem cur, String reason) {
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+
+        BudgetManager.createNotificationChannelCompat(nm, CHANNEL_WALLET, "Detección Google Wallet", 4);
+        Notification.Builder builder = BudgetManager.createBuilderCompat(context, CHANNEL_WALLET);
+
+        Intent openIntent = new Intent(context, MainActivity.class);
+        openIntent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        openIntent.putExtra(EXTRA_OPEN_ACTION, ACTION_OPEN_REVIEW_TRAY);
+        PendingIntent pi = PendingIntent.getActivity(
+                context, 42002, openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? 0x04000000 : 0));
+
+        String amtPart = origMinor > 0
+                ? (" (" + MoneyUtils.formatMoneyWithCode(origMinor, cur.scale, cur.symbol, cur.code) + ")")
+                : "";
+        String msg = merchant + amtPart + " — " + reason + ". Toca para confirmar, editar o descartar.";
+
+        builder.setContentTitle("🔎 Movimiento pendiente de revisión")
+                .setContentText(msg)
+                .setContentIntent(pi)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setAutoCancel(true)
+                .setPriority(Notification.PRIORITY_HIGH);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) {
+            builder.setStyle(new Notification.BigTextStyle().bigText(msg));
+        }
+
+        nm.notify(4202, builder.build());
     }
 }

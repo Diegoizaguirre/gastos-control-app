@@ -9,6 +9,8 @@ import android.os.Build;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Locale;
 
 public class BudgetManager {
@@ -16,37 +18,42 @@ public class BudgetManager {
     private static final String CHANNEL_BUDGET = "argon_budget_alerts";
     private static final int NOTIFICATION_ID_BUDGET = 1001;
 
-    public static void checkBudgetAndNotify(Context context, double newlyAddedAmount) {
+    public static void checkBudgetAndNotify(Context context) {
         DatabaseHelper db = DatabaseHelper.getInstance(context);
         String currentMonth = DatabaseHelper.getCurrentMonthYear();
 
-        String limitStr = db.getSetting("monthly_expense_limit", "0");
-        double limit = 0;
-        try {
-            limit = Double.parseDouble(limitStr);
-        } catch (Exception ignored) {}
-
-        if (limit <= 0) {
+        long limitMinor = db.getMonthlyExpenseLimitMinor();
+        if (limitMinor <= 0) {
             return; // No limit configured
         }
 
-        double totalExpenses = db.getMonthExpense(currentMonth);
+        long totalExpensesMinor = db.getMonthExpenseMinor(currentMonth);
 
-        // Check if exceeded or reached
-        if (totalExpenses >= limit) {
+        // Exact threshold calculation: 90% = limitMinor * 9 / 10
+        long threshold90Minor = BigDecimal.valueOf(limitMinor)
+                .multiply(new BigDecimal("0.90"))
+                .setScale(0, RoundingMode.HALF_UP)
+                .longValue();
+
+        if (totalExpensesMinor >= limitMinor) {
             sendBudgetNotification(context,
                     "⚠️ ¡LÍMITE DE GASTOS ALCANZADO!",
                     String.format(Locale.getDefault(),
                             "Has gastado %s de tu límite mensual de %s. ¡Cuidado con tus gastos este mes!",
-                            db.formatBaseMoney(totalExpenses), db.formatBaseMoney(limit)),
+                            db.formatBaseMoneyMinorWithCode(totalExpensesMinor),
+                            db.formatBaseMoneyMinorWithCode(limitMinor)),
                     true);
-        } else if (totalExpenses >= (limit * 0.90)) {
-            // Warning at 90%
+        } else if (totalExpensesMinor >= threshold90Minor) {
+            BigDecimal pct = BigDecimal.valueOf(totalExpensesMinor)
+                    .multiply(new BigDecimal("100"))
+                    .divide(BigDecimal.valueOf(limitMinor), 1, RoundingMode.HALF_UP);
             sendBudgetNotification(context,
                     "⚡ Alerta de Presupuesto (90%)",
                     String.format(Locale.getDefault(),
-                            "Estás muy cerca de tu límite: %s gastados de %s (%.1f%%).",
-                            db.formatBaseMoney(totalExpenses), db.formatBaseMoney(limit), (totalExpenses / limit) * 100),
+                            "Estás cerca de tu límite: %s gastados de %s (%s%%).",
+                            db.formatBaseMoneyMinorWithCode(totalExpensesMinor),
+                            db.formatBaseMoneyMinorWithCode(limitMinor),
+                            pct.toPlainString()),
                     false);
         }
     }

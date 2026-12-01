@@ -1,5 +1,6 @@
 # Archivos temporales de compilación
 bin/
+test_bin/
 *.idsig
 *.unaligned.apk
 *.aligned.apk

@@ -3,90 +3,114 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@drawable/bg_card"
-    android:orientation="horizontal"
+    android:orientation="vertical"
     android:padding="12dp"
     android:layout_marginBottom="8dp"
-    android:gravity="center_vertical"
     android:elevation="2dp">
 
-    <TextView
-        android:id="@+id/tvFixedIcon"
-        android:layout_width="38dp"
-        android:layout_height="38dp"
-        android:gravity="center"
-        android:text="🔄"
-        android:textColor="#FFFFFF"
-        android:textSize="14sp"
-        android:background="@drawable/bg_button_primary" />
-
     <LinearLayout
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:orientation="vertical"
-        android:layout_marginLeft="12dp"
-        android:layout_marginRight="8dp">
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
 
         <TextView
-            android:id="@+id/tvFixedTitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Pago de Renta"
-            android:textColor="@color/argon_text_title"
+            android:id="@+id/tvFixedIcon"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:gravity="center"
+            android:text="🔄"
+            android:textColor="#FFFFFF"
             android:textSize="14sp"
-            android:textStyle="bold" />
+            android:background="@drawable/bg_button_primary" />
 
-        <TextView
-            android:id="@+id/tvFixedSubtext"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:text="Se aplica el día 1 de cada mes"
-            android:textColor="@color/argon_text_muted"
-            android:textSize="11sp"
-            android:layout_marginTop="2dp" />
-    </LinearLayout>
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:layout_marginLeft="12dp"
+            android:layout_marginRight="8dp">
 
-    <LinearLayout
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:gravity="end">
+            <TextView
+                android:id="@+id/tvFixedTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Pago de Renta"
+                android:textColor="@color/argon_text_title"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvFixedSubtext"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Próxima fecha: 2026-12-01"
+                android:textColor="@color/argon_text_muted"
+                android:textSize="11sp"
+                android:layout_marginTop="2dp" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tvFixedAmount"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="-$5,000.00"
+            android:text="-Q5,000.00"
             android:textColor="@color/argon_danger"
             android:textSize="14sp"
             android:textStyle="bold" />
+    </LinearLayout>
 
-        <LinearLayout
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="end|center_vertical"
+        android:layout_marginTop="8dp">
+
+        <Button
+            android:id="@+id/btnAdvanceFixed"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:layout_marginTop="4dp">
+            android:layout_height="30dp"
+            android:text="Adelantar"
+            android:textSize="10sp"
+            android:textColor="#FFFFFF"
+            android:background="@drawable/bg_button_primary"
+            android:paddingLeft="8dp"
+            android:paddingRight="8dp"
+            android:layout_marginRight="4dp" />
 
-            <Button
-                android:id="@+id/btnAdvanceFixed"
-                android:layout_width="wrap_content"
-                android:layout_height="28dp"
-                android:text="Adelantar"
-                android:textSize="10sp"
-                android:textColor="#FFFFFF"
-                android:background="@drawable/bg_button_primary"
-                android:paddingLeft="8dp"
-                android:paddingRight="8dp" />
+        <Button
+            android:id="@+id/btnPauseFixed"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:text="Pausar"
+            android:textSize="10sp"
+            android:textColor="@color/argon_text_body"
+            android:background="@drawable/bg_badge"
+            android:paddingLeft="8dp"
+            android:paddingRight="8dp"
+            android:layout_marginRight="4dp" />
 
-            <Button
-                android:id="@+id/btnDeleteFixed"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:text="✕"
-                android:textColor="@color/argon_text_muted"
-                android:textSize="12sp"
-                android:background="@null" />
-        </LinearLayout>
+        <Button
+            android:id="@+id/btnEditFixed"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:text="Editar"
+            android:textSize="10sp"
+            android:textColor="@color/argon_primary"
+            android:background="@drawable/bg_badge"
+            android:paddingLeft="8dp"
+            android:paddingRight="8dp"
+            android:layout_marginRight="4dp" />
+
+        <Button
+            android:id="@+id/btnDeleteFixed"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:text="✕"
+            android:textColor="@color/argon_text_muted"
+            android:textSize="12sp"
+            android:background="@null" />
     </LinearLayout>
 </LinearLayout>

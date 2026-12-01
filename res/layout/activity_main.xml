@@ -167,6 +167,18 @@
                         android:textStyle="bold"
                         android:layout_marginTop="4dp" />
 
+                    <TextView
+                        android:id="@+id/tvOtherBaseBalancesBanner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text=""
+                        android:textColor="@color/argon_text_body"
+                        android:textSize="11sp"
+                        android:background="@drawable/bg_badge"
+                        android:padding="8dp"
+                        android:layout_marginTop="6dp"
+                        android:visibility="gone" />
+
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
@@ -402,6 +414,42 @@
                         android:background="@drawable/bg_button_income"
                         android:layout_marginLeft="6dp"
                         android:elevation="2dp" />
+                </LinearLayout>
+
+                <!-- Bandeja de Revisión de Notificaciones (Ambiguos / Sugerencias / Deshacer) -->
+                <LinearLayout
+                    android:id="@+id/llReviewTrayCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="14dp"
+                    android:elevation="3dp"
+                    android:layout_marginTop="16dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="🔎 BANDEJA DE REVISIÓN Y CAPTURAS RECIENTES"
+                        android:textColor="@color/argon_primary"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Confirma sugerencias pendientes, corrige importes ambiguos o deshaz capturas automáticas recientes:"
+                        android:textColor="@color/argon_text_body"
+                        android:textSize="11sp"
+                        android:layout_marginTop="2dp"
+                        android:layout_marginBottom="8dp" />
+
+                    <LinearLayout
+                        android:id="@+id/llReviewTrayList"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
                 </LinearLayout>
 
                 <!-- Recent Transactions Header -->
@@ -1056,6 +1104,40 @@
                         android:padding="10dp"
                         android:layout_marginTop="10dp" />
 
+                    <CheckBox
+                        android:id="@+id/cbEncryptBackup"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="🔐 Cifrar respaldo con contraseña (AES-256-GCM recomendado)"
+                        android:checked="false"
+                        android:textColor="@color/argon_primary"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:layout_marginTop="10dp" />
+
+                    <EditText
+                        android:id="@+id/etBackupPassword"
+                        android:layout_width="match_parent"
+                        android:layout_height="42dp"
+                        android:inputType="textPassword"
+                        android:hint="Contraseña de cifrado (mín. 4 caracteres, no se guarda)"
+                        android:textColor="@color/argon_text_title"
+                        android:textSize="13sp"
+                        android:background="@drawable/bg_card"
+                        android:paddingLeft="12dp"
+                        android:paddingRight="12dp"
+                        android:layout_marginTop="4dp"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/tvBackupPrivacyNotice"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="⚠️ Aviso: Un respaldo .json sin cifrar contiene información financiera privada en texto legible. Activa el cifrado con contraseña antes de enviarlo por internet."
+                        android:textColor="@color/argon_text_muted"
+                        android:textSize="11sp"
+                        android:layout_marginTop="6dp" />
+
                     <Button
                         android:id="@+id/btnExportBackupFile"
                         android:layout_width="match_parent"
@@ -1065,13 +1147,13 @@
                         android:textStyle="bold"
                         android:background="@drawable/bg_button_primary"
                         android:textSize="12sp"
-                        android:layout_marginTop="12dp" />
+                        android:layout_marginTop="10dp" />
 
                     <Button
                         android:id="@+id/btnShareBackupFile"
                         android:layout_width="match_parent"
                         android:layout_height="40dp"
-                        android:text="📤 Compartir / Copiar Respaldo"
+                        android:text="📤 Compartir Respaldo (sin copiar al portapapeles)"
                         android:textColor="@color/argon_primary"
                         android:background="@drawable/bg_card"
                         android:textSize="12sp"
@@ -1091,28 +1173,43 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="📲 RESTABLECER EN ESTE U OTRO DISPOSITIVO"
+                        android:text="📲 IMPORTAR / RESTABLECER (CON VISTA PREVIA Y TRANSACCIÓN ATÓMICA)"
                         android:textColor="@color/argon_success"
-                        android:textSize="13sp"
+                        android:textSize="12sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Selecciona un archivo de respaldo (.json) guardado previamente para recuperar todos tus movimientos, categorías, fijos, alertas y ajustes."
+                        android:text="Valida todo el archivo antes de tocar tu base de datos y muestra una vista previa exacta. Si algo falla, no se altera ningún dato ni alarma."
                         android:textColor="@color/argon_text_body"
                         android:textSize="12sp"
                         android:layout_marginTop="6dp" />
 
-                    <CheckBox
-                        android:id="@+id/cbReplaceOnRestore"
+                    <RadioGroup
+                        android:id="@+id/rgRestoreMode"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Reemplazar datos actuales por los del respaldo (desmarca para combinar sin borrar)"
-                        android:checked="true"
-                        android:textColor="@color/argon_text_title"
-                        android:textSize="12sp"
-                        android:layout_marginTop="8dp" />
+                        android:orientation="vertical"
+                        android:layout_marginTop="8dp">
+
+                        <RadioButton
+                            android:id="@+id/rbRestoreMerge"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Combinar con mis datos actuales (deduplica UUID sin borrar)"
+                            android:checked="true"
+                            android:textColor="@color/argon_text_title"
+                            android:textSize="12sp" />
+
+                        <RadioButton
+                            android:id="@+id/rbRestoreReplace"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Reemplazar todos los datos actuales (crea copia previa recuperable)"
+                            android:textColor="@color/argon_danger"
+                            android:textSize="12sp" />
+                    </RadioGroup>
 
                     <Button
                         android:id="@+id/btnImportBackupFile"
@@ -1129,11 +1226,22 @@
                         android:id="@+id/btnRestoreFromText"
                         android:layout_width="match_parent"
                         android:layout_height="40dp"
-                        android:text="📋 Restaurar pegando código de respaldo"
+                        android:text="📋 Importar pegando contenido JSON"
                         android:textColor="@color/argon_text_body"
                         android:background="@drawable/bg_card"
                         android:textSize="12sp"
                         android:layout_marginTop="8dp" />
+
+                    <Button
+                        android:id="@+id/btnRevertLastRestore"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:text="⏪ Revertir última importación/restauración"
+                        android:textColor="@color/argon_danger"
+                        android:background="@drawable/bg_badge"
+                        android:textSize="11sp"
+                        android:layout_marginTop="8dp"
+                        android:visibility="gone" />
                 </LinearLayout>
 
                 <!-- Backup Log / Status -->
@@ -1187,6 +1295,16 @@
                         android:textColor="@color/argon_text_body"
                         android:textSize="12sp"
                         android:layout_marginTop="6dp" />
+
+                    <CheckBox
+                        android:id="@+id/cbWalletAutoSave"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Guardar automáticamente pagos claros de Google Wallet (los ambiguos siempre van a Bandeja de Revisión)"
+                        android:checked="true"
+                        android:textColor="@color/argon_text_title"
+                        android:textSize="12sp"
+                        android:layout_marginTop="8dp" />
 
                     <CheckBox
                         android:id="@+id/cbTransportNotifEnabled"
