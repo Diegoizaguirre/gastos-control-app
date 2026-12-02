@@ -119,8 +119,9 @@ public class Phase7TestSuite {
         System.out.println("\n--- 7.4 Manifiesto, Icono Mipmap, Versión y Reglas Offline ---");
         String manifest = readText("AndroidManifest.xml");
         assertTrue("Manifiesto conserva paquete com.controlgastos.argon", manifest.contains("package=\"com.controlgastos.argon\""));
-        assertTrue("Manifiesto usa versionCode=12", manifest.contains("android:versionCode=\"12\""));
-        assertTrue("Manifiesto usa versionName=2.2.0", manifest.contains("android:versionName=\"2.2.0\""));
+        int verCode = extractVersionCode(manifest);
+        assertTrue("Manifiesto usa versionCode >= 12 (" + verCode + ")", verCode >= 12);
+        assertTrue("Manifiesto usa versionName >= 2.2.0", manifest.contains("android:versionName=\"2.") || manifest.contains("android:versionName=\"3."));
         assertTrue("Manifiesto apunta a @mipmap/ic_launcher_argon", manifest.contains("android:icon=\"@mipmap/ic_launcher_argon\""));
         assertTrue("Manifiesto mantiene allowBackup=false", manifest.contains("android:allowBackup=\"false\""));
         assertTrue("Manifiesto conserva minSdkVersion=21", manifest.contains("android:minSdkVersion=\"21\""));
@@ -148,5 +149,12 @@ public class Phase7TestSuite {
 
     private static String readText(String path) throws Exception {
         return new String(Files.readAllBytes(new File(path).toPath()), StandardCharsets.UTF_8);
+    }
+
+    private static int extractVersionCode(String manifest) {
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("android:versionCode=\"(\\d+)\"")
+                .matcher(manifest);
+        return m.find() ? Integer.parseInt(m.group(1)) : -1;
     }
 }

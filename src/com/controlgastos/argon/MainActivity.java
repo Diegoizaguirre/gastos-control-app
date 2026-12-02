@@ -171,7 +171,7 @@ public class MainActivity extends Activity {
     private CheckBox cbRiskAlertsEnabled, cbHideAmountsLockscreen;
     private RadioGroup rgDecimalConvention;
     private RadioButton rbDecimalDot, rbDecimalComma;
-    private android.widget.Switch swDarkMode;
+    private android.widget.Switch swDarkMode, swPetEnabled;
     private TextView tvDailyCheckinTimeStatus;
     private Button btnPickDailyCheckinTime, btnTestDailyCheckin, btnAddCurrency, btnAddMerchantRule;
     private LinearLayout llCurrenciesList, llMerchantRulesList;
@@ -234,7 +234,11 @@ public class MainActivity extends Activity {
             @Override
             public void run() {
                 if (btnHeaderPetBadge != null && financialPet != null) {
-                    btnHeaderPetBadge.setText(financialPet.getHeaderBadgeText());
+                    boolean petOn = financialPet.isPetEnabled();
+                    btnHeaderPetBadge.setVisibility(petOn ? View.VISIBLE : View.GONE);
+                    if (petOn) {
+                        btnHeaderPetBadge.setText(financialPet.getHeaderBadgeText());
+                    }
                 }
             }
         });
@@ -621,6 +625,7 @@ public class MainActivity extends Activity {
         rbDecimalDot = (RadioButton) findViewById(R.id.rbDecimalDot);
         rbDecimalComma = (RadioButton) findViewById(R.id.rbDecimalComma);
         swDarkMode = (android.widget.Switch) findViewById(R.id.swDarkMode);
+        swPetEnabled = (android.widget.Switch) findViewById(R.id.swPetEnabled);
         tvDailyCheckinTimeStatus = (TextView) findViewById(R.id.tvDailyCheckinTimeStatus);
         btnPickDailyCheckinTime = (Button) findViewById(R.id.btnPickDailyCheckinTime);
         btnTestDailyCheckin = (Button) findViewById(R.id.btnTestDailyCheckin);
@@ -1018,6 +1023,21 @@ public class MainActivity extends Activity {
                     if (suppressSettingsCheckboxCallbacks) return;
                     db.setDarkModeEnabled(isChecked);
                     applyThemeMode();
+                }
+            });
+        }
+        if (swPetEnabled != null) {
+            swPetEnabled.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+                @Override public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                    if (suppressSettingsCheckboxCallbacks) return;
+                    if (financialPet != null) {
+                        financialPet.setPetEnabled(isChecked);
+                    } else {
+                        db.setPetEnabled(isChecked);
+                    }
+                    Toast.makeText(MainActivity.this,
+                            isChecked ? "Mascota financiera activada." : "Mascota ocultada (tu progreso se conserva intacto).",
+                            Toast.LENGTH_SHORT).show();
                 }
             });
         }
@@ -1496,6 +1516,7 @@ public class MainActivity extends Activity {
         db.updatePendingNotificationStatus(item.id, PendingNotificationItem.STATUS_ACCEPTED, txUuid);
         BudgetManager.checkBudgetAndNotify(this);
         BudgetManager.checkCreditCardAlerts(this, targetAcct);
+        if (financialPet != null) financialPet.onReconciliationHabitCompleted();
         invalidationBus.invalidateLedgerChange();
         Toast.makeText(this, "Movimiento confirmado y registrado.", Toast.LENGTH_SHORT).show();
     }
@@ -3642,6 +3663,9 @@ public class MainActivity extends Activity {
         }
         if (swDarkMode != null) {
             swDarkMode.setChecked(db.isDarkModeEnabled());
+        }
+        if (swPetEnabled != null) {
+            swPetEnabled.setChecked(db.isPetEnabled());
         }
         if (cbRiskAlertsEnabled != null) {
             cbRiskAlertsEnabled.setChecked(db.isRiskAlertsEnabled());
@@ -6098,6 +6122,14 @@ public class MainActivity extends Activity {
                                 return;
                             }
                             db.recordGoalContributionAtomic(goal.id, type, amtMinor, etNote.getText().toString(), null);
+                            if (!isWithdraw && financialPet != null) {
+                                boolean nowCompleted = (goal.savedAmountMinor + amtMinor) >= goal.targetAmountMinor
+                                        && goal.targetAmountMinor > 0;
+                                financialPet.onSavingsGoalMilestone(goal.uuid, false);
+                                if (nowCompleted) {
+                                    financialPet.onSavingsGoalMilestone(goal.uuid, true);
+                                }
+                            }
                             invalidationBus.invalidatePlanningChange();
                             Toast.makeText(MainActivity.this,
                                     isWithdraw ? "Retiro de meta registrado" : "Aporte registrado (sin afectar gastos globales)",

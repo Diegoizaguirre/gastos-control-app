@@ -22,7 +22,7 @@ import java.util.UUID;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "gastos_argon.db";
-    public static final int DATABASE_VERSION = 6;
+    public static final int DATABASE_VERSION = 7;
 
     // Table names
     public static final String TABLE_TRANSACTIONS = "transactions";
@@ -40,6 +40,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public static final String TABLE_BUDGETS = "budgets";
     public static final String TABLE_SAVINGS_GOALS = "savings_goals";
     public static final String TABLE_GOAL_CONTRIBUTIONS = "goal_contributions";
+    public static final String TABLE_PET_EVENTS = "pet_reward_events";
 
     public static final class NetWorthSummary {
         public final long liquidAssetsBaseMinor;
@@ -149,10 +150,11 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "key TEXT PRIMARY KEY, " +
                 "value TEXT);");
 
-        // 7. Persistent Notification Idempotency & Review Tray tables + Phase 3 Budgets + Phase 4 Goals
+        // 7. Persistent Notification Idempotency & Review Tray tables + Phase 3/4/8 tables
         createNotificationTables(db);
         createPhase3Tables(db);
         createPhase4Tables(db);
+        createPhase8Tables(db);
         createIndexes(db);
 
         // Default settings for a brand-new installation (GTQ suggested initially, user prompted once)
@@ -455,6 +457,17 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_goal_uuid ON " + TABLE_SAVINGS_GOALS + "(uuid);");
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_goal_contrib_uuid ON " + TABLE_GOAL_CONTRIBUTIONS + "(uuid);");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_goal_contrib_goal ON " + TABLE_GOAL_CONTRIBUTIONS + "(goal_id);");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_pet_events_type ON " + TABLE_PET_EVENTS + "(event_type, period_key);");
+    }
+
+    private void createPhase8Tables(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE_PET_EVENTS + " (" +
+                "event_key TEXT PRIMARY KEY, " +
+                "event_type TEXT NOT NULL, " +
+                "period_key TEXT NOT NULL, " +
+                "entity_key TEXT DEFAULT '', " +
+                "rations INTEGER NOT NULL DEFAULT 1, " +
+                "created_at TEXT NOT NULL);");
     }
 
     private static boolean hasColumn(SQLiteDatabase db, String tableName, String columnName) {
@@ -839,6 +852,11 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             createPhase4Tables(db);
             db.execSQL("INSERT OR IGNORE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('risk_alerts_enabled', '1');");
             db.execSQL("INSERT OR IGNORE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('hide_amounts_lockscreen', '1');");
+        }
+
+        if (oldVersion < 7) {
+            createPhase8Tables(db);
+            db.execSQL("INSERT OR IGNORE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('pet_enabled', '1');");
         }
 
         // Create all indexes ONCE after all tables for target schema version exist!
@@ -3320,6 +3338,83 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             }
         }
         return plan;
+    }
+
+    // -------------------- PHASE 8: IDEMPOTENT PET REWARD EVENTS (JOINT ATOMIC TX) --------------------
+
+    public boolean isPetEnabled() {
+        return !"0".equals(getSetting(FinancialPetCore.PET_ENABLED_SETTING_KEY, "1"));
+    }
+
+    public void setPetEnabled(boolean enabled) {
+        setSetting(FinancialPetCore.PET_ENABLED_SETTING_KEY, enabled ? "1" : "0");
+    }
+
+    /**
+     * Atomically records a unique pet reward event key AND saves the updated pet state
+     * in a single SQLite transaction. If `eventKey` was already recorded previously,
+     * returns false and rolls back without duplicating food.
+     */
+    public boolean commitPetRewardEventAtomic(
+            String eventKey,
+            String eventType,
+            String periodKey,
+            String entityKey,
+            int rations,
+            String updatedPetStateJson) {
+        if (eventKey == null || eventKey.trim().isEmpty() || updatedPetStateJson == null) {
+            return false;
+        }
+        SQLiteDatabase db = this.getWritableDatabase();
+        db.beginTransaction();
+        try {
+            ContentValues cv = new ContentValues();
+            cv.put("event_key", eventKey.trim());
+            cv.put("event_type", eventType != null ? eventType : "");
+            cv.put("period_key", periodKey != null ? periodKey : "");
+            cv.put("entity_key", entityKey != null ? entityKey : "");
+            cv.put("rations", rations);
+            cv.put("created_at", getCurrentDateTime());
+
+            long rowId = db.insertWithOnConflict(TABLE_PET_EVENTS, null, cv, SQLiteDatabase.CONFLICT_IGNORE);
+            if (rowId == -1L) {
+                return false; // Duplicate event key — do NOT award food twice
+            }
+            setSettingInTx(db, FinancialPetCore.STATE_KEY, updatedPetStateJson);
+            db.setTransactionSuccessful();
+            return true;
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    public Set<String> getAllPetRewardEventKeys() {
+        Set<String> keys = new HashSet<>();
+        SQLiteDatabase db = this.getReadableDatabase();
+        Cursor c = db.rawQuery("SELECT event_key FROM " + TABLE_PET_EVENTS, null);
+        if (c != null) {
+            try {
+                while (c.moveToNext()) {
+                    String k = c.getString(0);
+                    if (k != null && !k.trim().isEmpty()) keys.add(k.trim());
+                }
+            } finally {
+                c.close();
+            }
+        }
+        return keys;
+    }
+
+    public void recordPetRewardEventKeyInTx(SQLiteDatabase db, String eventKey, String eventType, String periodKey, String entityKey, int rations) {
+        if (eventKey == null || eventKey.trim().isEmpty()) return;
+        ContentValues cv = new ContentValues();
+        cv.put("event_key", eventKey.trim());
+        cv.put("event_type", eventType != null ? eventType : "");
+        cv.put("period_key", periodKey != null ? periodKey : "");
+        cv.put("entity_key", entityKey != null ? entityKey : "");
+        cv.put("rations", Math.max(0, rations));
+        cv.put("created_at", getCurrentDateTime());
+        db.insertWithOnConflict(TABLE_PET_EVENTS, null, cv, SQLiteDatabase.CONFLICT_IGNORE);
     }
 
     // -------------------- HELPER DATES --------------------

@@ -23,32 +23,34 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Locale;
+import java.util.Set;
 
 /**
- * Mascota financiera (Argon Pets — compatible con mascota_financiera.patch y DESIGN_v2.md).
- * Motor único de mascotas: Android API 21+, Java 8, Canvas vectorial offline, persistencia en
- * settings.financial_pet_v1 sin tablas nuevas ni permisos adicionales.
+ * Mascota financiera (Argon Pets — compatible con mascota_financiera.patch, DESIGN_v2.md y Fase 8 v2.3.0).
+ * Motor único de mascotas: Android API 21+, Java 8, Canvas vectorial offline, persistencia conjunta
+ * atómica en settings.financial_pet_v1 + pet_reward_events sin permisos adicionales.
  */
 public final class FinancialPet {
     public static final String STATE_KEY = FinancialPetCore.STATE_KEY;
 
-    // Tokens DESIGN_v2.md
+    // Tokens Fase 7/8 WCAG 2.1 verificados
     private static final int PRIMARY = 0xff7357e8;
     private static final int PRIMARY_DARK = 0xff5540b8;
-    private static final int PRIMARY_SOFT = 0xffede9ff;
+    private static final int PRIMARY_SOFT = 0xffede9fe;
     private static final int PRIMARY_BORDER = 0xffd9d2fa;
-    private static final int TITLE = 0xff24253d;
-    private static final int BODY = 0xff53556b;
-    private static final int REWARD_BG = 0xffffc857;
-    private static final int REWARD_TEXT = 0xff61420b;
-    private static final int REWARD_BORDER = 0xffd39a25;
-    private static final int INCOME_DARK = 0xff18764d;
+    private static final int TITLE = 0xff20243a;
+    private static final int BODY = 0xff62697d;
+    private static final int REWARD_BG = 0xfff4b740;
+    private static final int REWARD_TEXT = 0xff20243a;
+    private static final int REWARD_BORDER = 0xffc98e1f;
+    private static final int INCOME_DARK = 0xff16835d;
 
     private final Activity activity;
     private final DatabaseHelper db;
@@ -142,16 +144,31 @@ public final class FinancialPet {
         renderEmbeddedTab(sync());
     }
 
+    public boolean isPetEnabled() {
+        return db.isPetEnabled();
+    }
+
+    public void setPetEnabled(boolean enabled) {
+        db.setPetEnabled(enabled);
+        FinancialPetCore.State s = load();
+        if (s.adopted()) {
+            FinancialPetCore.setEnabled(s, enabled);
+            save(s);
+        }
+        refresh();
+    }
+
     public String getHeaderBadgeText() {
         return FinancialPetCore.formatHeaderBadge(load(), DatabaseHelper.getTodayDatePrefix(), yesterday());
     }
 
     private FinancialPetCore.State load() {
         FinancialPetCore.State s = new FinancialPetCore.State();
+        s.enabled = db.isPetEnabled();
         try {
             JSONObject j = new JSONObject(db.getSetting(STATE_KEY, "{}"));
             s.species = j.optInt("species", -1);
-            if (!s.adopted()) return new FinancialPetCore.State();
+            if (!s.adopted()) return s;
             s.name = j.optString("name", FinancialPetCore.NAMES[s.species]);
             s.food = FinancialPetCore.bounded(j.optInt("food", 0));
             s.xp = FinancialPetCore.bounded(j.optInt("xp", 0));
@@ -162,13 +179,24 @@ public final class FinancialPet {
             s.currency = j.optString("currency", "");
             s.limit = j.optDouble("limit", 0);
             s.budgetEligible = j.optBoolean("budgetEligible", false) && FinancialPetCore.validLimit(s.limit);
+            JSONArray keysArr = j.optJSONArray("grantedEventKeys");
+            if (keysArr != null) {
+                for (int i = 0; i < keysArr.length(); i++) {
+                    s.recordEventKey(keysArr.optString(i, ""));
+                }
+            }
+            // Merge persisted SQLite idempotency ledger so duplicates remain blocked across restarts/restores
+            try {
+                Set<String> dbKeys = db.getAllPetRewardEventKeys();
+                for (String k : dbKeys) s.recordEventKey(k);
+            } catch (Exception ignored) {}
         } catch (JSONException e) {
-            return new FinancialPetCore.State();
+            return s;
         }
         return s;
     }
 
-    private void save(FinancialPetCore.State s) {
+    private String serializeState(FinancialPetCore.State s) {
         try {
             JSONObject j = new JSONObject();
             j.put("species", s.species);
@@ -182,10 +210,20 @@ public final class FinancialPet {
             j.put("currency", s.currency);
             j.put("limit", FinancialPetCore.validLimit(s.limit) ? s.limit : 0);
             j.put("budgetEligible", s.budgetEligible);
-            db.setSetting(STATE_KEY, j.toString());
+            j.put("enabled", s.enabled);
+            JSONArray keysArr = new JSONArray();
+            for (String k : s.grantedEventKeys) {
+                keysArr.put(k);
+            }
+            j.put("grantedEventKeys", keysArr);
+            return j.toString();
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private void save(FinancialPetCore.State s) {
+        db.setSetting(STATE_KEY, serializeState(s));
     }
 
     private double currentLimit() {
@@ -225,12 +263,23 @@ public final class FinancialPet {
         double closedSpent = (!s.month.isEmpty() && month.compareTo(s.month) > 0)
                 ? getMonthExpenseMajor(s.month) : 0.0;
 
+        String closedMonth = s.month;
         FinancialPetCore.SyncResult res = FinancialPetCore.syncMonth(s, month, currency, limit, closedSpent);
         if (res.changed) {
-            save(res.state);
-        }
-        if (res.awardedMonthlyBonus) {
-            toast("¡Presupuesto del mes cumplido! +5 raciones");
+            if (res.awardedMonthlyBonus && res.awardedEventKey != null) {
+                boolean committed = db.commitPetRewardEventAtomic(
+                        res.awardedEventKey,
+                        FinancialPetCore.EVENT_MONTHLY_BUDGET,
+                        closedMonth,
+                        "",
+                        5,
+                        serializeState(res.state));
+                if (committed && isPetEnabled()) {
+                    toast("¡Presupuesto del mes cumplido! +5 raciones");
+                }
+            } else {
+                save(res.state);
+            }
         }
         return res.state;
     }
@@ -244,6 +293,11 @@ public final class FinancialPet {
     }
 
     private void render(FinancialPetCore.State s) {
+        if (!isPetEnabled()) {
+            card.setVisibility(View.GONE);
+            return;
+        }
+        card.setVisibility(View.VISIBLE);
         int st = s.stage();
         miniature.setPet(s.adopted() ? s.species : 0, st);
         headline.setText(s.adopted() ? s.name + " · " + FinancialPetCore.AGE[st] : "Adopta un compañero");
@@ -268,17 +322,85 @@ public final class FinancialPet {
         }
     }
 
-    /** Confirmación explícita de que todos los movimientos del día están revisados. */
+    /** Confirmación explícita de revisión diaria con transacción atómica idempotente (Fase 8). */
     public void confirmDailyReview() {
         FinancialPetCore.State s = sync();
+        String todayIso = DatabaseHelper.getTodayDatePrefix();
         FinancialPetCore.ReviewResult res = FinancialPetCore.confirmDailyReview(
-                s, DatabaseHelper.getTodayDatePrefix(), yesterday(), DatabaseHelper.getCurrentMonthYear());
-        if (!res.granted) return;
-        save(res.state);
+                s, todayIso, yesterday(), DatabaseHelper.getCurrentMonthYear());
+        if (!res.granted || res.dailyEventKey == null) return;
+        boolean committed = db.commitPetRewardEventAtomic(
+                res.dailyEventKey,
+                FinancialPetCore.EVENT_DAILY_REVIEW,
+                todayIso,
+                "",
+                res.rewardRations,
+                serializeState(res.state));
+        if (!committed) return;
         render(res.state);
         renderEmbeddedTab(res.state);
         if (onStateChangedCallback != null) onStateChangedCallback.run();
-        toast("Revisión completada: +" + res.rewardRations + " raciones");
+        if (isPetEnabled()) {
+            toast("Revisión completada: +" + res.rewardRations + " raciones");
+        }
+    }
+
+    /**
+     * Fase 8: Recompensa idempotente (+1 ración máx. 1 vez/día) al conciliar elementos
+     * de la Bandeja de Revisión (nunca por gastar dinero).
+     */
+    public void onReconciliationHabitCompleted() {
+        if (!isPetEnabled()) return;
+        FinancialPetCore.State s = sync();
+        if (!s.adopted()) return;
+        String todayIso = DatabaseHelper.getTodayDatePrefix();
+        FinancialPetCore.EventGrantResult res = FinancialPetCore.grantIdempotentEvent(
+                s, FinancialPetCore.EVENT_RECONCILE_TRAY, todayIso, "tray", 1);
+        if (!res.granted) return;
+        boolean committed = db.commitPetRewardEventAtomic(
+                res.eventKey,
+                FinancialPetCore.EVENT_RECONCILE_TRAY,
+                todayIso,
+                "tray",
+                res.rewardRations,
+                serializeState(res.state));
+        if (!committed) return;
+        render(res.state);
+        renderEmbeddedTab(res.state);
+        if (onStateChangedCallback != null) onStateChangedCallback.run();
+        toast("¡Conciliación al día! +1 ración para " + res.state.name);
+    }
+
+    /**
+     * Fase 8: Recompensa idempotente por avance o cumplimiento de meta de ahorro:
+     * +1 ración máx. 1 vez/mes por meta al aportar, y +3 raciones única vez al completarla.
+     */
+    public void onSavingsGoalMilestone(String goalUuid, boolean completed) {
+        if (!isPetEnabled() || goalUuid == null || goalUuid.trim().isEmpty()) return;
+        FinancialPetCore.State s = sync();
+        if (!s.adopted()) return;
+        String month = DatabaseHelper.getCurrentMonthYear();
+        String eventType = completed ? FinancialPetCore.EVENT_GOAL_COMPLETED : FinancialPetCore.EVENT_GOAL_CONTRIB;
+        String period = completed ? "once" : month;
+        int rations = completed ? 3 : 1;
+
+        FinancialPetCore.EventGrantResult res = FinancialPetCore.grantIdempotentEvent(
+                s, eventType, period, goalUuid.trim(), rations);
+        if (!res.granted) return;
+        boolean committed = db.commitPetRewardEventAtomic(
+                res.eventKey,
+                eventType,
+                period,
+                goalUuid.trim(),
+                res.rewardRations,
+                serializeState(res.state));
+        if (!committed) return;
+        render(res.state);
+        renderEmbeddedTab(res.state);
+        if (onStateChangedCallback != null) onStateChangedCallback.run();
+        toast(completed
+                ? "🏆 ¡Meta completada! +3 raciones para " + res.state.name
+                : "🎯 ¡Aporte de ahorro! +1 ración para " + res.state.name);
     }
 
     private void feedOnce(PetView viewToCelebrate) {
@@ -288,19 +410,45 @@ public final class FinancialPet {
         save(res.state);
         render(res.state);
         renderEmbeddedTab(res.state);
-        if (viewToCelebrate != null) viewToCelebrate.celebrate();
+        if (viewToCelebrate != null) {
+            if (res.evolved) viewToCelebrate.celebrateLevelUp();
+            else viewToCelebrate.celebrateFeed();
+        }
         if (onStateChangedCallback != null) onStateChangedCallback.run();
         if (res.evolved) {
-            toast("¡" + res.state.name + " creció! " + FinancialPetCore.AGE[res.newStage]);
+            toast("🎉 ¡" + res.state.name + " subió a " + FinancialPetCore.AGE[res.newStage] + "!");
         } else {
             toast("+10 XP para " + res.state.name);
         }
     }
 
-    /** Renderiza la pantalla dedicada de Mascota (destino Mascota en barra inferior de DESIGN_v2.md). */
+    /** Renderiza la pantalla dedicada de Mascota. */
     public void renderEmbeddedTab(FinancialPetCore.State s) {
         if (embeddedTabContainer == null) return;
         embeddedTabContainer.removeAllViews();
+
+        if (!isPetEnabled()) {
+            LinearLayout box = column(activity);
+            box.setBackground(rounded(Color.WHITE, PRIMARY_BORDER, 20));
+            box.setPadding(dp(18), dp(18), dp(18), dp(18));
+            box.addView(text("🐾 Mascota financiera desactivada", 17, TITLE, true));
+            TextView msg = text(
+                    "Tu compañero financiero está oculto por preferencia. "
+                            + (s.adopted()
+                            ? ("Tu progreso con " + s.name + " (" + s.xp + " XP, " + s.food
+                            + " raciones) sigue guardado de forma segura sin penalizaciones.")
+                            : "Puedes reactivarlo cuando gustes sin afectar tus datos financieros."),
+                    13, BODY, false);
+            msg.setPadding(0, dp(8), 0, dp(10));
+            box.addView(msg);
+            Button btnReactivate = button("Reactivar mascota financiera", true);
+            btnReactivate.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { setPetEnabled(true); }
+            });
+            box.addView(btnReactivate);
+            embeddedTabContainer.addView(box);
+            return;
+        }
 
         if (!s.adopted()) {
             buildAdoptionUi(embeddedTabContainer, null);
@@ -409,12 +557,13 @@ public final class FinancialPet {
                 String monthStatus = a.budgetEligible
                         ? ("Elegible (" + a.reviews + "/7 revisiones en " + a.month + ")")
                         : "Sin límite fijo sin cambios este mes";
-                habitCard.setText("HÁBITOS Y RECOMPENSAS\n"
+                habitCard.setText("HÁBITOS Y RECOMPENSAS (IDEMPOTENTES — FASE 8)\n"
                         + "• Revisión diaria (+1 ración): " + dailyCheck + "\n"
                         + "• Racha de 7 días (+3 raciones): " + activeStreak + " días seguidos\n"
+                        + "• Conciliación en bandeja (+1 ración/día) y metas de ahorro (+1 aporte mensual / +3 al completar)\n"
                         + "• Cierre mensual en presupuesto (+5 raciones): " + monthStatus + "\n\n"
                         + "Cada ración aporta +10 XP (Etapas: 0 / 60 / 180 / 360 XP). "
-                        + "Tu mascota nunca pierde XP ni usa dinero real.");
+                        + "Nunca recompensa gastar dinero ni penaliza pausas o gastos esenciales; tu mascota nunca muere.");
                 render(a);
                 if (onStateChangedCallback != null) onStateChangedCallback.run();
             }
@@ -428,9 +577,12 @@ public final class FinancialPet {
                 if (!res.fed) return;
                 save(res.state);
                 update.run();
-                pet.celebrate();
                 if (res.evolved) {
-                    toast("¡" + res.state.name + " creció! " + FinancialPetCore.AGE[res.newStage]);
+                    pet.celebrateLevelUp();
+                    toast("🎉 ¡" + res.state.name + " subió a " + FinancialPetCore.AGE[res.newStage] + "!");
+                } else {
+                    pet.celebrateFeed();
+                    toast("+10 XP para " + res.state.name);
                 }
             }
         });
@@ -636,7 +788,11 @@ public final class FinancialPet {
         private final Path path = new Path();
         private static final float[] SIZES = {.73f, .85f, .96f, 1f};
         private static final int[] SIDES = {-1, 1};
+        private static final int ANIM_IDLE = 0;
+        private static final int ANIM_FEED = 1;
+        private static final int ANIM_LEVEL_UP = 2;
         private int species, stage;
+        private int animMode = ANIM_IDLE;
         private long celebration;
 
         PetView(Context c, int species, int stage) {
@@ -652,6 +808,17 @@ public final class FinancialPet {
         }
 
         void celebrate() {
+            celebrateFeed();
+        }
+
+        void celebrateFeed() {
+            animMode = ANIM_FEED;
+            celebration = SystemClock.uptimeMillis();
+            invalidate();
+        }
+
+        void celebrateLevelUp() {
+            animMode = ANIM_LEVEL_UP;
             celebration = SystemClock.uptimeMillis();
             invalidate();
         }
@@ -721,14 +888,28 @@ public final class FinancialPet {
             long now = SystemClock.uptimeMillis();
             float t = reducedMotion ? 0f : (now % 6000) / 1000f;
             float elapsed = (celebration == 0 || reducedMotion) ? 99f : (now - celebration) / 1000f;
+            boolean isLevelUp = (animMode == ANIM_LEVEL_UP && elapsed < 1.8f);
+            boolean isFeeding = (animMode == ANIM_FEED && elapsed < 1.3f);
             float wave = reducedMotion ? 0f : (float) Math.sin(t * 3.1);
-            float jump = elapsed < .65f ? 13f * (float) Math.sin(Math.PI * elapsed / .65f) : 0;
+            float jump = 0f;
+            if (isLevelUp) {
+                jump = 18f * Math.abs((float) Math.sin(Math.PI * elapsed * 2.2));
+            } else if (isFeeding && elapsed < 0.75f) {
+                jump = 14f * (float) Math.sin(Math.PI * elapsed / 0.75f);
+            }
             float scale = Math.min(getWidth(), getHeight()) / 220f;
 
             c.save();
             c.translate(getWidth() / 2f, getHeight() / 2f);
             c.scale(scale, scale);
             c.translate(-110, -110);
+
+            // Radiant golden aura behind pet during level-up animation
+            if (isLevelUp) {
+                float pulseR = 64f + 18f * (float) Math.sin(elapsed * Math.PI * 1.5);
+                oval(c, 0x36f4b740, 110, 125, pulseR, pulseR);
+                oval(c, 0x267357e8, 110, 125, pulseR * 0.78f, pulseR * 0.78f);
+            }
 
             // Soft ground shadow
             oval(c, 0x1853556b, 110, 190, 56, 9);
@@ -851,9 +1032,20 @@ public final class FinancialPet {
                 poly(c, REWARD_BG, pts);
             }
 
-            if (elapsed < 1.3f) {
-                heart(c, 66, 58 - elapsed * 26, .75f, 0xfff57078);
-                heart(c, 155, 48 - elapsed * 23, 1f, 0xfff2adc9);
+            if (isLevelUp) {
+                // Celebration starburst sparkles around pet on stage evolution
+                for (int i = 0; i < 6; i++) {
+                    double ang = (Math.PI * 2 * i / 6.0) + elapsed * 1.8;
+                    float dist = 56f + elapsed * 24f;
+                    float sx = 110f + (float) Math.cos(ang) * dist;
+                    float sy = 110f + (float) Math.sin(ang) * dist - elapsed * 10f;
+                    oval(c, (i % 2 == 0) ? REWARD_BG : 0xff51d9a2, sx, sy, 5.5f, 5.5f);
+                }
+                heart(c, 64, 54 - elapsed * 22, 0.9f, 0xffc53d52);
+                heart(c, 156, 46 - elapsed * 22, 1.05f, 0xfff4b740);
+            } else if (isFeeding) {
+                heart(c, 66, 58 - elapsed * 26, .75f, 0xffc53d52);
+                heart(c, 155, 48 - elapsed * 23, 1f, 0xff51d9a2);
             }
             c.restore();
 

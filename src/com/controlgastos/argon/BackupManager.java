@@ -27,7 +27,7 @@ import java.util.UUID;
 
 public class BackupManager {
 
-    public static final int CURRENT_SCHEMA_VERSION = 6;
+    public static final int CURRENT_SCHEMA_VERSION = 7;
     public static final int MAX_BACKUP_BYTES = 15 * 1024 * 1024; // 15 MB DoS guard
     private static final String PRE_RESTORE_SNAPSHOT_FILE = "pre_restore_snapshot.json";
 
@@ -39,6 +39,7 @@ public class BackupManager {
         public String exportedAt;
         public boolean isEmptyBackup;
         public Map<String, String> settings = new HashMap<>();
+        public Set<String> petRewardEventKeys = new HashSet<>();
         public List<CurrencyItem> currencies = new ArrayList<>();
         public List<AccountItem> accounts = new ArrayList<>();
         public List<Long> serializedAccountIds = new ArrayList<>();
@@ -243,6 +244,13 @@ public class BackupManager {
             contribArray.put(obj);
         }
         root.put("goal_contributions", contribArray);
+
+        // 2f. Phase 8 Idempotent Pet Reward Event Keys
+        JSONArray petEventsArr = new JSONArray();
+        for (String eventKey : db.getAllPetRewardEventKeys()) {
+            petEventsArr.put(eventKey);
+        }
+        root.put("pet_reward_events", petEventsArr);
 
         // 3. Transactions (oldest first for natural chronological order)
         JSONArray txArray = new JSONArray();
@@ -888,6 +896,16 @@ public class BackupManager {
                 plan.goalContributions.add(gc);
             }
         }
+        // 9. Phase 8 Idempotent Pet Reward Event Keys (optional, schema_version >= 7)
+        if (root.has("pet_reward_events") && !root.isNull("pet_reward_events")) {
+            JSONArray peArr = root.getJSONArray("pet_reward_events");
+            for (int i = 0; i < peArr.length(); i++) {
+                String k = peArr.optString(i, "").trim();
+                if (!k.isEmpty()) {
+                    plan.petRewardEventKeys.add(k);
+                }
+            }
+        }
 
         plan.isEmptyBackup = plan.transactions.isEmpty()
                 && plan.fixedTransactions.isEmpty()
@@ -1236,6 +1254,14 @@ public class BackupManager {
                     ccv.put("linked_transfer_id", oldToNewTrfId.get(gc.linkedTransferId));
                 }
                 db.insertWithOnConflict(DatabaseHelper.TABLE_GOAL_CONTRIBUTIONS, null, ccv, SQLiteDatabase.CONFLICT_IGNORE);
+            }
+
+            // 9. Phase 8 Idempotent Pet Reward Event Keys (union on merge, restore on replace)
+            if (mode == MODE_REPLACE && !plan.petRewardEventKeys.isEmpty()) {
+                db.delete(DatabaseHelper.TABLE_PET_EVENTS, null, null);
+            }
+            for (String evKey : plan.petRewardEventKeys) {
+                dbHelper.recordPetRewardEventKeyInTx(db, evKey, "RESTORED", "", "", 0);
             }
 
             db.setTransactionSuccessful();
