@@ -8,6 +8,9 @@ public class Transaction {
     public static final String TYPE_TRANSFER_OUT = "TRANSFER_OUT";
     public static final String TYPE_TRANSFER_IN = "TRANSFER_IN";
 
+    public static final String SOURCE_MANUAL = "MANUAL";
+    public static final String SOURCE_WALLET = "GOOGLE_WALLET";
+
     public long id;
     public String uuid;               // Stable UUID for idempotent backup/merge
     public String type;               // EXPENSE, INCOME, TRANSFER_OUT, TRANSFER_IN

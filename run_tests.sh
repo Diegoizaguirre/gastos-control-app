@@ -20,9 +20,23 @@ mkdir -p test_bin
     src/com/controlgastos/argon/MerchantRuleItem.java \
     src/com/controlgastos/argon/Transaction.java \
     src/com/controlgastos/argon/AccountLedgerUtils.java \
+    src/com/controlgastos/argon/CategoryBudgetItem.java \
+    src/com/controlgastos/argon/BudgetAnalyticsUtils.java \
+    src/com/controlgastos/argon/TransactionFilterUtils.java \
+    src/com/controlgastos/argon/CsvExportUtils.java \
+    src/com/controlgastos/argon/FixedTransaction.java \
+    src/com/controlgastos/argon/ReminderItem.java \
+    src/com/controlgastos/argon/FinancialPetCore.java \
+    src/com/controlgastos/argon/SavingsGoalItem.java \
+    src/com/controlgastos/argon/GoalContributionItem.java \
+    src/com/controlgastos/argon/FinancialPlanningUtils.java \
     tests/Phase1TestSuite.java \
-    tests/Phase2TestSuite.java
+    tests/Phase2TestSuite.java \
+    tests/Phase3TestSuite.java \
+    tests/Phase4TestSuite.java
 
 "$JAVA" -cp test_bin com.controlgastos.argon.Phase1TestSuite
 "$JAVA" -cp test_bin com.controlgastos.argon.Phase2TestSuite
+"$JAVA" -cp test_bin com.controlgastos.argon.Phase3TestSuite
+"$JAVA" -cp test_bin com.controlgastos.argon.Phase4TestSuite
 rm -rf test_bin

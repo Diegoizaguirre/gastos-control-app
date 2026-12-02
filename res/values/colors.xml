@@ -1,26 +1,73 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Argon Palette -->
-    <color name="argon_primary">#5E72E4</color>
-    <color name="argon_primary_dark">#324CDD</color>
-    <color name="argon_primary_light">#825EE4</color>
-    <color name="argon_accent">#11CDEF</color>
-    <color name="argon_success">#2DCE89</color>
-    <color name="argon_success_light">#E6F9F1</color>
-    <color name="argon_danger">#F5365C</color>
-    <color name="argon_danger_light">#FEECEF</color>
-    <color name="argon_warning">#FB6340</color>
-    <color name="argon_warning_light">#FFF1ED</color>
-    <color name="argon_info">#11CDEF</color>
-    <color name="argon_dark">#172B4D</color>
-    <color name="argon_dark_header">#1A1744</color>
-    <color name="argon_background">#F8F9FE</color>
+    <!-- DESIGN_v2.md Argon Pets Semantic Tokens (Section 3.1) -->
+    <color name="primary">#7357E8</color>
+    <color name="primary_dark">#5540B8</color>
+    <color name="primary_soft">#EDE9FF</color>
+    <color name="primary_border">#D9D2FA</color>
+
+    <color name="income">#35C98B</color>
+    <color name="income_dark">#18764D</color>
+    <color name="income_shadow">#219465</color>
+    <color name="income_soft">#E4F6EC</color>
+    <color name="income_on_fill">#163C2E</color>
+
+    <color name="expense">#F57078</color>
+    <color name="expense_dark">#B83C52</color>
+    <color name="expense_shadow">#C94B59</color>
+    <color name="expense_soft">#FDE9EB</color>
+    <color name="expense_on_fill">#501D29</color>
+
+    <color name="reward">#FFC857</color>
+    <color name="reward_dark">#80570E</color>
+    <color name="reward_shadow">#D39A25</color>
+    <color name="reward_soft">#FFF1DF</color>
+    <color name="reward_on_fill">#61420B</color>
+
+    <color name="info">#56B9EF</color>
+    <color name="info_dark">#175A84</color>
+    <color name="info_soft">#E6F5FE</color>
+
+    <color name="warning">#F4A340</color>
+    <color name="warning_dark">#8A4B0B</color>
+
+    <color name="background">#F8F7FC</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="text_primary">#24253D</color>
+    <color name="text_secondary">#53556B</color>
+    <color name="text_muted">#62647A</color>
+    <color name="border">#E6E2EF</color>
+    <color name="progress_track">#E9E8EF</color>
+
+    <!-- Backward-compatible argon_* aliases (DESIGN_v2.md Section 3.2) -->
+    <color name="argon_primary">#7357E8</color>
+    <color name="argon_primary_dark">#5540B8</color>
+    <color name="argon_primary_light">#EDE9FF</color>
+    <color name="argon_accent">#56B9EF</color>
+    <color name="argon_success">#18764D</color>
+    <color name="argon_success_light">#E4F6EC</color>
+    <color name="argon_danger">#B83C52</color>
+    <color name="argon_danger_light">#FDE9EB</color>
+    <color name="argon_warning">#8A4B0B</color>
+    <color name="argon_warning_light">#FFF1DF</color>
+    <color name="argon_info">#56B9EF</color>
+    <color name="argon_dark">#24253D</color>
+    <color name="argon_dark_header">#5540B8</color>
+    <color name="argon_background">#F8F7FC</color>
     <color name="argon_card">#FFFFFF</color>
-    <color name="argon_text_title">#32325D</color>
-    <color name="argon_text_body">#525F7F</color>
-    <color name="argon_text_muted">#8898AA</color>
-    <color name="argon_border">#E9ECEF</color>
-    <color name="argon_wallet_badge">#4285F4</color>
+    <color name="argon_text_title">#24253D</color>
+    <color name="argon_text_body">#53556B</color>
+    <color name="argon_text_muted">#62647A</color>
+    <color name="argon_border">#E6E2EF</color>
+    <color name="argon_wallet_badge">#175A84</color>
     <color name="white">#FFFFFF</color>
     <color name="transparent">#00000000</color>
+
+    <!-- Argon Dark Mode Palette (Phase 3) -->
+    <color name="argon_dark_bg">#111827</color>
+    <color name="argon_dark_surface">#1F2937</color>
+    <color name="argon_dark_border">#374151</color>
+    <color name="argon_dark_text_primary">#F9FAFB</color>
+    <color name="argon_dark_text_secondary">#D1D5DB</color>
+    <color name="argon_dark_text_muted">#9CA3AF</color>
 </resources>

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="18dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Nombre de la meta"
+            android:textColor="@color/text_primary"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/etGoalName"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:hint="Ej. Fondo de emergencia, Viaje, Laptop..."
+            android:inputType="textCapSentences"
+            android:textSize="14sp"
+            android:layout_marginTop="4dp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Monto objetivo (en moneda base)"
+            android:textColor="@color/text_primary"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:layout_marginTop="12dp" />
+
+        <EditText
+            android:id="@+id/etGoalTargetAmount"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:hint="Ej. 5000.00"
+            android:inputType="numberDecimal"
+            android:textSize="14sp"
+            android:layout_marginTop="4dp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Fecha objetivo (opcional, AAAA-MM-DD)"
+            android:textColor="@color/text_primary"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:layout_marginTop="12dp" />
+
+        <EditText
+            android:id="@+id/etGoalTargetDate"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:hint="Ej. 2027-06-30"
+            android:inputType="date"
+            android:textSize="14sp"
+            android:layout_marginTop="4dp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Nota: Los aportes a metas son asignaciones virtuales o transferencias a cuenta propia y nunca aumentan tus gastos globales."
+            android:textColor="@color/text_muted"
+            android:textSize="11sp"
+            android:layout_marginTop="10dp" />
+    </LinearLayout>
+</ScrollView>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- DESIGN_v2.md Section 3.4 Geometry & Spacing (4dp grid) -->
+    <dimen name="space_xs">4dp</dimen>
+    <dimen name="space_sm">8dp</dimen>
+    <dimen name="space_md">12dp</dimen>
+    <dimen name="space_lg">16dp</dimen>
+    <dimen name="space_xl">20dp</dimen>
+
+    <dimen name="radius_card">20dp</dimen>
+    <dimen name="radius_button">16dp</dimen>
+    <dimen name="radius_chip">14dp</dimen>
+    <dimen name="button_relief">4dp</dimen>
+    <dimen name="touch_min_height">48dp</dimen>
+    <dimen name="progress_height">10dp</dimen>
+</resources>

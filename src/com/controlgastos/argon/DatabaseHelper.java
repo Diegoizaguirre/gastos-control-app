@@ -22,7 +22,7 @@ import java.util.UUID;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "gastos_argon.db";
-    public static final int DATABASE_VERSION = 4;
+    public static final int DATABASE_VERSION = 6;
 
     // Table names
     public static final String TABLE_TRANSACTIONS = "transactions";
@@ -37,6 +37,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public static final String TABLE_CATEGORIES = "categories";
     public static final String TABLE_TRANSFERS = "transfers";
     public static final String TABLE_MERCHANT_RULES = "merchant_rules";
+    public static final String TABLE_BUDGETS = "budgets";
+    public static final String TABLE_SAVINGS_GOALS = "savings_goals";
+    public static final String TABLE_GOAL_CONTRIBUTIONS = "goal_contributions";
 
     public static final class NetWorthSummary {
         public final long liquidAssetsBaseMinor;
@@ -146,13 +149,20 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "key TEXT PRIMARY KEY, " +
                 "value TEXT);");
 
-        // 7. Persistent Notification Idempotency & Review Tray tables
+        // 7. Persistent Notification Idempotency & Review Tray tables + Phase 3 Budgets + Phase 4 Goals
         createNotificationTables(db);
+        createPhase3Tables(db);
+        createPhase4Tables(db);
         createIndexes(db);
 
         // Default settings for a brand-new installation (GTQ suggested initially, user prompted once)
         db.execSQL("INSERT OR REPLACE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('monthly_expense_limit', '0');");
         db.execSQL("INSERT OR REPLACE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('monthly_expense_limit_minor', '0');");
+        db.execSQL("INSERT OR REPLACE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('budget_alert_80_enabled', '1');");
+        db.execSQL("INSERT OR REPLACE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('budget_alert_100_enabled', '1');");
+        db.execSQL("INSERT OR REPLACE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('dark_mode_enabled', '0');");
+        db.execSQL("INSERT OR REPLACE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('risk_alerts_enabled', '1');");
+        db.execSQL("INSERT OR REPLACE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('hide_amounts_lockscreen', '1');");
         db.execSQL("INSERT OR REPLACE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('currency_symbol', 'Q');");
         db.execSQL("INSERT OR REPLACE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('transport_notif_enabled', '1');");
         db.execSQL("INSERT OR REPLACE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('shopping_notif_enabled', '1');");
@@ -383,6 +393,49 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         }
     }
 
+    private void createPhase3Tables(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE_BUDGETS + " (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                "uuid TEXT NOT NULL UNIQUE, " +
+                "category_name TEXT NOT NULL, " +
+                "category_id INTEGER, " +
+                "limit_minor INTEGER NOT NULL DEFAULT 0, " +
+                "currency_code TEXT NOT NULL DEFAULT 'GTQ', " +
+                "currency_scale INTEGER NOT NULL DEFAULT 2, " +
+                "alert_80_enabled INTEGER NOT NULL DEFAULT 1, " +
+                "alert_100_enabled INTEGER NOT NULL DEFAULT 1, " +
+                "last_alert_80_month TEXT DEFAULT '', " +
+                "last_alert_100_month TEXT DEFAULT '', " +
+                "is_active INTEGER NOT NULL DEFAULT 1);");
+    }
+
+    private void createPhase4Tables(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE_SAVINGS_GOALS + " (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                "uuid TEXT NOT NULL UNIQUE, " +
+                "name TEXT NOT NULL, " +
+                "target_amount_minor INTEGER NOT NULL DEFAULT 0, " +
+                "saved_amount_minor INTEGER NOT NULL DEFAULT 0, " +
+                "currency_code TEXT NOT NULL DEFAULT 'GTQ', " +
+                "currency_scale INTEGER NOT NULL DEFAULT 2, " +
+                "target_date TEXT DEFAULT '', " +
+                "linked_account_id INTEGER, " +
+                "is_archived INTEGER NOT NULL DEFAULT 0, " +
+                "created_at TEXT NOT NULL DEFAULT '');");
+
+        db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE_GOAL_CONTRIBUTIONS + " (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                "uuid TEXT NOT NULL UNIQUE, " +
+                "goal_id INTEGER NOT NULL, " +
+                "type TEXT NOT NULL DEFAULT 'CONTRIBUTE', " +
+                "amount_minor INTEGER NOT NULL DEFAULT 0, " +
+                "currency_code TEXT NOT NULL DEFAULT 'GTQ', " +
+                "currency_scale INTEGER NOT NULL DEFAULT 2, " +
+                "date TEXT NOT NULL, " +
+                "note TEXT DEFAULT '', " +
+                "linked_transfer_id INTEGER);");
+    }
+
     private void createIndexes(SQLiteDatabase db) {
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_tx_uuid ON " + TABLE_TRANSACTIONS + "(uuid);");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_tx_month_type_base ON " + TABLE_TRANSACTIONS + "(month_year, type, base_currency_code);");
@@ -397,6 +450,11 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_acct_uuid ON " + TABLE_ACCOUNTS + "(uuid);");
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_cat_uuid ON " + TABLE_CATEGORIES + "(uuid);");
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_trf_uuid ON " + TABLE_TRANSFERS + "(uuid);");
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_budget_uuid ON " + TABLE_BUDGETS + "(uuid);");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_budget_cat ON " + TABLE_BUDGETS + "(category_name);");
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_goal_uuid ON " + TABLE_SAVINGS_GOALS + "(uuid);");
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_goal_contrib_uuid ON " + TABLE_GOAL_CONTRIBUTIONS + "(uuid);");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_goal_contrib_goal ON " + TABLE_GOAL_CONTRIBUTIONS + "(goal_id);");
     }
 
     private static boolean hasColumn(SQLiteDatabase db, String tableName, String columnName) {
@@ -769,6 +827,21 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 }
             }
 
+            createIndexes(db);
+        }
+
+        if (oldVersion < 5) {
+            createPhase3Tables(db);
+            db.execSQL("INSERT OR IGNORE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('budget_alert_80_enabled', '1');");
+            db.execSQL("INSERT OR IGNORE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('budget_alert_100_enabled', '1');");
+            db.execSQL("INSERT OR IGNORE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('dark_mode_enabled', '0');");
+            createIndexes(db);
+        }
+
+        if (oldVersion < 6) {
+            createPhase4Tables(db);
+            db.execSQL("INSERT OR IGNORE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('risk_alerts_enabled', '1');");
+            db.execSQL("INSERT OR IGNORE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('hide_amounts_lockscreen', '1');");
             createIndexes(db);
         }
     }
@@ -2652,6 +2725,433 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public void deleteMerchantRule(long id) {
         SQLiteDatabase db = this.getWritableDatabase();
         db.delete(TABLE_MERCHANT_RULES, "id = ?", new String[]{String.valueOf(id)});
+    }
+
+    // -------------------- PHASE 3: CATEGORY BUDGETS, UNDO, THEME & ANALYTICS --------------------
+
+    public long saveOrUpdateCategoryBudget(CategoryBudgetItem item) {
+        if (item == null || item.categoryName == null || item.categoryName.trim().isEmpty()) {
+            throw new IllegalArgumentException("La categoría del presupuesto es obligatoria.");
+        }
+        if (item.limitMinor <= 0) {
+            throw new IllegalArgumentException("El monto del presupuesto debe ser mayor a cero.");
+        }
+        SQLiteDatabase db = this.getWritableDatabase();
+        String cleanCat = item.categoryName.trim();
+        CurrencyItem baseCur = getDefaultCurrency();
+        String curCode = (item.currencyCode != null && !item.currencyCode.trim().isEmpty())
+                ? item.currencyCode.trim().toUpperCase(Locale.US)
+                : (baseCur != null ? baseCur.code : "GTQ");
+        int curScale = item.currencyScale >= 0 ? item.currencyScale : (baseCur != null ? baseCur.scale : 2);
+
+        ContentValues cv = new ContentValues();
+        cv.put("category_name", cleanCat);
+        if (item.categoryId != null && item.categoryId > 0) {
+            cv.put("category_id", item.categoryId);
+        } else {
+            cv.putNull("category_id");
+        }
+        cv.put("limit_minor", item.limitMinor);
+        cv.put("currency_code", curCode);
+        cv.put("currency_scale", curScale);
+        cv.put("alert_80_enabled", item.alert80Enabled ? 1 : 0);
+        cv.put("alert_100_enabled", item.alert100Enabled ? 1 : 0);
+        cv.put("last_alert_80_month", item.lastAlert80Month == null ? "" : item.lastAlert80Month);
+        cv.put("last_alert_100_month", item.lastAlert100Month == null ? "" : item.lastAlert100Month);
+        cv.put("is_active", item.isActive);
+
+        if (item.id > 0) {
+            db.update(TABLE_BUDGETS, cv, "id = ?", new String[]{String.valueOf(item.id)});
+            return item.id;
+        }
+
+        // Prevent duplicate active budget for same normalized category
+        Cursor c = db.rawQuery(
+                "SELECT id FROM " + TABLE_BUDGETS + " WHERE LOWER(TRIM(category_name)) = LOWER(TRIM(?)) LIMIT 1",
+                new String[]{cleanCat});
+        long existingId = -1L;
+        if (c != null) {
+            try { if (c.moveToFirst()) existingId = c.getLong(0); } finally { c.close(); }
+        }
+        if (existingId > 0) {
+            db.update(TABLE_BUDGETS, cv, "id = ?", new String[]{String.valueOf(existingId)});
+            return existingId;
+        }
+
+        cv.put("uuid", (item.uuid != null && !item.uuid.trim().isEmpty()) ? item.uuid.trim() : UUID.randomUUID().toString());
+        return db.insertOrThrow(TABLE_BUDGETS, null, cv);
+    }
+
+    public List<CategoryBudgetItem> getAllCategoryBudgets(boolean includeInactive) {
+        List<CategoryBudgetItem> list = new ArrayList<>();
+        SQLiteDatabase db = this.getReadableDatabase();
+        String sql = "SELECT * FROM " + TABLE_BUDGETS +
+                (includeInactive ? "" : " WHERE is_active = 1") +
+                " ORDER BY category_name ASC";
+        Cursor c = db.rawQuery(sql, null);
+        if (c != null) {
+            try {
+                while (c.moveToNext()) {
+                    CategoryBudgetItem item = new CategoryBudgetItem();
+                    item.id = c.getLong(c.getColumnIndexOrThrow("id"));
+                    item.uuid = c.getString(c.getColumnIndexOrThrow("uuid"));
+                    item.categoryName = c.getString(c.getColumnIndexOrThrow("category_name"));
+                    int catIdIdx = c.getColumnIndex("category_id");
+                    if (catIdIdx >= 0 && !c.isNull(catIdIdx)) item.categoryId = c.getLong(catIdIdx);
+                    item.limitMinor = c.getLong(c.getColumnIndexOrThrow("limit_minor"));
+                    item.currencyCode = c.getString(c.getColumnIndexOrThrow("currency_code"));
+                    item.currencyScale = c.getInt(c.getColumnIndexOrThrow("currency_scale"));
+                    item.alert80Enabled = c.getInt(c.getColumnIndexOrThrow("alert_80_enabled")) == 1;
+                    item.alert100Enabled = c.getInt(c.getColumnIndexOrThrow("alert_100_enabled")) == 1;
+                    item.lastAlert80Month = c.getString(c.getColumnIndexOrThrow("last_alert_80_month"));
+                    item.lastAlert100Month = c.getString(c.getColumnIndexOrThrow("last_alert_100_month"));
+                    item.isActive = c.getInt(c.getColumnIndexOrThrow("is_active"));
+                    list.add(item);
+                }
+            } finally {
+                c.close();
+            }
+        }
+        return list;
+    }
+
+    public void deleteCategoryBudget(long id) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        db.delete(TABLE_BUDGETS, "id = ?", new String[]{String.valueOf(id)});
+    }
+
+    public void markCategoryBudgetAlertSent(long budgetId, int level, String monthYear) {
+        if (budgetId <= 0 || monthYear == null || monthYear.isEmpty()) return;
+        SQLiteDatabase db = this.getWritableDatabase();
+        ContentValues cv = new ContentValues();
+        if (level >= 100) {
+            cv.put("last_alert_100_month", monthYear);
+        } else {
+            cv.put("last_alert_80_month", monthYear);
+        }
+        db.update(TABLE_BUDGETS, cv, "id = ?", new String[]{String.valueOf(budgetId)});
+    }
+
+    public boolean isBudgetAlertEnabled(int level) {
+        String key = (level >= 100) ? "budget_alert_100_enabled" : "budget_alert_80_enabled";
+        return "1".equals(getSetting(key, "1"));
+    }
+
+    public void setBudgetAlertEnabled(int level, boolean enabled) {
+        String key = (level >= 100) ? "budget_alert_100_enabled" : "budget_alert_80_enabled";
+        setSetting(key, enabled ? "1" : "0");
+    }
+
+    public String getGeneralBudgetLastAlertMonth(int level) {
+        String key = (level >= 100) ? "general_budget_last_alert_100_month" : "general_budget_last_alert_80_month";
+        return getSetting(key, "");
+    }
+
+    public void markGeneralBudgetAlertSent(int level, String monthYear) {
+        String key = (level >= 100) ? "general_budget_last_alert_100_month" : "general_budget_last_alert_80_month";
+        setSetting(key, monthYear == null ? "" : monthYear);
+    }
+
+    public boolean isDarkModeEnabled() {
+        return "1".equals(getSetting("dark_mode_enabled", "0"));
+    }
+
+    public void setDarkModeEnabled(boolean enabled) {
+        setSetting("dark_mode_enabled", enabled ? "1" : "0");
+    }
+
+    public Map<Long, String> getAccountNamesMap() {
+        Map<Long, String> map = new HashMap<>();
+        for (AccountItem a : getAllAccounts(true)) {
+            map.put(a.id, a.name);
+        }
+        return map;
+    }
+
+    public long getCumulativeFlowBeforeMonthMinor(String firstMonthYear) {
+        if (firstMonthYear == null || firstMonthYear.isEmpty()) return 0L;
+        SQLiteDatabase db = this.getReadableDatabase();
+        long inc = 0L, exp = 0L;
+        Cursor c = db.rawQuery(
+                "SELECT type, COALESCE(SUM(base_amount_minor), 0) FROM " + TABLE_TRANSACTIONS +
+                " WHERE month_year < ? AND type IN (?, ?) GROUP BY type",
+                new String[]{firstMonthYear, Transaction.TYPE_INCOME, Transaction.TYPE_EXPENSE});
+        if (c != null) {
+            try {
+                while (c.moveToNext()) {
+                    String t = c.getString(0);
+                    long v = c.getLong(1);
+                    if (Transaction.TYPE_INCOME.equals(t)) inc = v;
+                    else if (Transaction.TYPE_EXPENSE.equals(t)) exp = v;
+                }
+            } finally {
+                c.close();
+            }
+        }
+        return inc - exp;
+    }
+
+    public long restoreDeletedTransactionAtomic(Transaction tx) {
+        if (tx == null || tx.isTransferLeg()) return -1L;
+        SQLiteDatabase db = this.getWritableDatabase();
+        db.beginTransaction();
+        try {
+            ContentValues cv = new ContentValues();
+            cv.put("uuid", (tx.uuid != null && !tx.uuid.isEmpty()) ? tx.uuid : UUID.randomUUID().toString());
+            cv.put("type", tx.type);
+            if (tx.accountId != null && tx.accountId > 0) cv.put("account_id", tx.accountId);
+            if (tx.categoryId != null && tx.categoryId > 0) cv.put("category_id", tx.categoryId);
+            cv.put("amount", MoneyUtils.minorToLegacyDouble(tx.baseAmountMinor, tx.baseCurrencyScale));
+            cv.put("original_amount", MoneyUtils.minorToLegacyDouble(tx.originalAmountMinor, tx.currencyScale));
+            cv.put("exchange_rate", MoneyUtils.parsePositiveRateOrOne(tx.exchangeRateDecimal).doubleValue());
+            cv.put("original_amount_minor", tx.originalAmountMinor);
+            cv.put("currency_code", tx.currencyCode);
+            cv.put("currency_scale", tx.currencyScale);
+            cv.put("base_amount_minor", tx.baseAmountMinor);
+            cv.put("base_currency_code", tx.baseCurrencyCode);
+            cv.put("base_currency_scale", tx.baseCurrencyScale);
+            cv.put("exchange_rate_decimal", tx.exchangeRateDecimal != null ? tx.exchangeRateDecimal : "1");
+            cv.put("category", tx.category != null ? tx.category : "General");
+            cv.put("description", tx.description != null ? tx.description : "");
+            cv.put("date", tx.date != null ? tx.date : getCurrentDateTime());
+            cv.put("month_year", tx.monthYear != null ? tx.monthYear : getCurrentMonthYear());
+            cv.put("is_fixed", tx.isFixed);
+            cv.put("source", tx.source != null ? tx.source : Transaction.SOURCE_MANUAL);
+            long newId = db.insertWithOnConflict(TABLE_TRANSACTIONS, null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+            db.setTransactionSuccessful();
+            return newId;
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    // -------------------- PHASE 4: SAVINGS GOALS, CALENDAR & PROJECTION HELPERS --------------------
+
+    public long saveOrUpdateSavingsGoal(SavingsGoalItem goal) {
+        if (goal == null || goal.name == null || goal.name.trim().isEmpty()) {
+            throw new IllegalArgumentException("El nombre de la meta es obligatorio.");
+        }
+        if (goal.targetAmountMinor <= 0) {
+            throw new IllegalArgumentException("El monto objetivo debe ser mayor a cero.");
+        }
+        SQLiteDatabase db = this.getWritableDatabase();
+        CurrencyItem defCur = getDefaultCurrency();
+        String curCode = (goal.currencyCode != null && !goal.currencyCode.trim().isEmpty())
+                ? goal.currencyCode.trim().toUpperCase(Locale.US)
+                : (defCur != null ? defCur.code : "GTQ");
+        int curScale = goal.currencyScale >= 0 ? goal.currencyScale : (defCur != null ? defCur.scale : 2);
+
+        ContentValues cv = new ContentValues();
+        cv.put("name", goal.name.trim());
+        cv.put("target_amount_minor", goal.targetAmountMinor);
+        cv.put("saved_amount_minor", Math.max(0L, goal.savedAmountMinor));
+        cv.put("currency_code", curCode);
+        cv.put("currency_scale", curScale);
+        cv.put("target_date", goal.targetDate != null ? goal.targetDate.trim() : "");
+        if (goal.linkedAccountId != null && goal.linkedAccountId > 0) {
+            cv.put("linked_account_id", goal.linkedAccountId);
+        } else {
+            cv.putNull("linked_account_id");
+        }
+        cv.put("is_archived", goal.isArchived);
+
+        if (goal.id > 0) {
+            db.update(TABLE_SAVINGS_GOALS, cv, "id = ?", new String[]{String.valueOf(goal.id)});
+            return goal.id;
+        }
+        cv.put("uuid", (goal.uuid != null && !goal.uuid.trim().isEmpty()) ? goal.uuid.trim() : UUID.randomUUID().toString());
+        cv.put("created_at", (goal.createdAt != null && !goal.createdAt.isEmpty()) ? goal.createdAt : getCurrentDateTime());
+        return db.insertOrThrow(TABLE_SAVINGS_GOALS, null, cv);
+    }
+
+    public List<SavingsGoalItem> getAllSavingsGoals(boolean includeArchived) {
+        List<SavingsGoalItem> list = new ArrayList<>();
+        SQLiteDatabase db = this.getReadableDatabase();
+        String sql = "SELECT * FROM " + TABLE_SAVINGS_GOALS +
+                (includeArchived ? "" : " WHERE is_archived = 0") +
+                " ORDER BY is_archived ASC, id DESC";
+        Cursor c = db.rawQuery(sql, null);
+        if (c != null) {
+            try {
+                while (c.moveToNext()) {
+                    SavingsGoalItem g = new SavingsGoalItem();
+                    g.id = c.getLong(c.getColumnIndexOrThrow("id"));
+                    g.uuid = c.getString(c.getColumnIndexOrThrow("uuid"));
+                    g.name = c.getString(c.getColumnIndexOrThrow("name"));
+                    g.targetAmountMinor = c.getLong(c.getColumnIndexOrThrow("target_amount_minor"));
+                    g.savedAmountMinor = c.getLong(c.getColumnIndexOrThrow("saved_amount_minor"));
+                    g.currencyCode = c.getString(c.getColumnIndexOrThrow("currency_code"));
+                    g.currencyScale = c.getInt(c.getColumnIndexOrThrow("currency_scale"));
+                    g.targetDate = c.getString(c.getColumnIndexOrThrow("target_date"));
+                    int aIdx = c.getColumnIndex("linked_account_id");
+                    if (aIdx >= 0 && !c.isNull(aIdx)) g.linkedAccountId = c.getLong(aIdx);
+                    g.isArchived = c.getInt(c.getColumnIndexOrThrow("is_archived"));
+                    g.createdAt = c.getString(c.getColumnIndexOrThrow("created_at"));
+                    list.add(g);
+                }
+            } finally {
+                c.close();
+            }
+        }
+        return list;
+    }
+
+    /**
+     * Registra un aporte (CONTRIBUTE) o retiro/desasignación (WITHDRAW) en una meta de forma atómica.
+     * NUNCA inserta en TABLE_TRANSACTIONS como gasto global: el aporte es asignación virtual (o transferencia aparte).
+     */
+    public long recordGoalContributionAtomic(long goalId, String type, long amountMinor, String note, Long linkedTransferId) {
+        if (goalId <= 0 || amountMinor <= 0) {
+            throw new IllegalArgumentException("Meta o monto inválido.");
+        }
+        SQLiteDatabase db = this.getWritableDatabase();
+        db.beginTransaction();
+        try {
+            Cursor c = db.rawQuery(
+                    "SELECT saved_amount_minor, currency_code, currency_scale FROM " + TABLE_SAVINGS_GOALS + " WHERE id = ? LIMIT 1",
+                    new String[]{String.valueOf(goalId)});
+            if (c == null || !c.moveToFirst()) {
+                if (c != null) c.close();
+                throw new IllegalArgumentException("Meta de ahorro no encontrada.");
+            }
+            long currentSaved;
+            String curCode;
+            int curScale;
+            try {
+                currentSaved = c.getLong(0);
+                curCode = c.getString(1);
+                curScale = c.getInt(2);
+            } finally {
+                c.close();
+            }
+
+            long newSaved = FinancialPlanningUtils.applyGoalContribution(currentSaved, type, amountMinor);
+
+            ContentValues gcv = new ContentValues();
+            gcv.put("saved_amount_minor", newSaved);
+            db.update(TABLE_SAVINGS_GOALS, gcv, "id = ?", new String[]{String.valueOf(goalId)});
+
+            ContentValues ccv = new ContentValues();
+            ccv.put("uuid", UUID.randomUUID().toString());
+            ccv.put("goal_id", goalId);
+            ccv.put("type", GoalContributionItem.TYPE_WITHDRAW.equalsIgnoreCase(type)
+                    ? GoalContributionItem.TYPE_WITHDRAW : GoalContributionItem.TYPE_CONTRIBUTE);
+            ccv.put("amount_minor", amountMinor);
+            ccv.put("currency_code", curCode);
+            ccv.put("currency_scale", curScale);
+            ccv.put("date", getCurrentDateTime());
+            ccv.put("note", note != null ? note.trim() : "");
+            if (linkedTransferId != null && linkedTransferId > 0) {
+                ccv.put("linked_transfer_id", linkedTransferId);
+            }
+            long cid = db.insertOrThrow(TABLE_GOAL_CONTRIBUTIONS, null, ccv);
+
+            db.setTransactionSuccessful();
+            return cid;
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    public List<GoalContributionItem> getAllGoalContributions() {
+        List<GoalContributionItem> list = new ArrayList<>();
+        SQLiteDatabase db = this.getReadableDatabase();
+        Cursor c = db.rawQuery("SELECT * FROM " + TABLE_GOAL_CONTRIBUTIONS + " ORDER BY date DESC, id DESC", null);
+        if (c != null) {
+            try {
+                while (c.moveToNext()) {
+                    GoalContributionItem item = new GoalContributionItem();
+                    item.id = c.getLong(c.getColumnIndexOrThrow("id"));
+                    item.uuid = c.getString(c.getColumnIndexOrThrow("uuid"));
+                    item.goalId = c.getLong(c.getColumnIndexOrThrow("goal_id"));
+                    item.type = c.getString(c.getColumnIndexOrThrow("type"));
+                    item.amountMinor = c.getLong(c.getColumnIndexOrThrow("amount_minor"));
+                    item.currencyCode = c.getString(c.getColumnIndexOrThrow("currency_code"));
+                    item.currencyScale = c.getInt(c.getColumnIndexOrThrow("currency_scale"));
+                    item.date = c.getString(c.getColumnIndexOrThrow("date"));
+                    item.note = c.getString(c.getColumnIndexOrThrow("note"));
+                    int tIdx = c.getColumnIndex("linked_transfer_id");
+                    if (tIdx >= 0 && !c.isNull(tIdx)) item.linkedTransferId = c.getLong(tIdx);
+                    list.add(item);
+                }
+            } finally {
+                c.close();
+            }
+        }
+        return list;
+    }
+
+    public void deleteOrArchiveSavingsGoal(long goalId) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        Cursor c = db.rawQuery("SELECT COUNT(*) FROM " + TABLE_GOAL_CONTRIBUTIONS + " WHERE goal_id = ?",
+                new String[]{String.valueOf(goalId)});
+        int count = 0;
+        if (c != null) {
+            try { if (c.moveToFirst()) count = c.getInt(0); } finally { c.close(); }
+        }
+        if (count > 0) {
+            ContentValues cv = new ContentValues();
+            cv.put("is_archived", 1);
+            db.update(TABLE_SAVINGS_GOALS, cv, "id = ?", new String[]{String.valueOf(goalId)});
+        } else {
+            db.delete(TABLE_SAVINGS_GOALS, "id = ?", new String[]{String.valueOf(goalId)});
+        }
+    }
+
+    public Set<String> getAppliedOccurrenceKeysSet() {
+        Set<String> set = new HashSet<>();
+        SQLiteDatabase db = this.getReadableDatabase();
+        Cursor c = db.rawQuery("SELECT recurring_id, period_key FROM " + TABLE_OCCURRENCES, null);
+        if (c != null) {
+            try {
+                while (c.moveToNext()) {
+                    set.add(c.getLong(0) + "|" + c.getString(1));
+                }
+            } finally {
+                c.close();
+            }
+        }
+        return set;
+    }
+
+    public Map<String, BigDecimal> getCurrencyRatesToBaseMap() {
+        Map<String, BigDecimal> map = new HashMap<>();
+        for (CurrencyItem ci : getAllCurrencies()) {
+            map.put(ci.code, ci.isDefault == 1 ? BigDecimal.ONE : MoneyUtils.parsePositiveRateOrOne(ci.rateDecimal));
+        }
+        return map;
+    }
+
+    public Map<Long, Long> getCreditCardDebtsBaseMap() {
+        Map<Long, Long> map = new HashMap<>();
+        CurrencyItem defCur = getDefaultCurrency();
+        int baseScale = defCur != null ? defCur.scale : 2;
+        Map<String, BigDecimal> rates = getCurrencyRatesToBaseMap();
+        for (AccountItem acc : getAllAccounts(false)) {
+            if (!acc.isCreditCard()) continue;
+            long debtOrig = getAccountBalanceOrDebtMinor(acc);
+            if (debtOrig <= 0) continue;
+            BigDecimal rate = rates.containsKey(acc.currencyCode) ? rates.get(acc.currencyCode) : BigDecimal.ONE;
+            long debtBase = MoneyUtils.convertMinor(debtOrig, acc.currencyScale, rate, baseScale);
+            map.put(acc.id, debtBase);
+        }
+        return map;
+    }
+
+    public boolean isRiskAlertsEnabled() {
+        return "1".equals(getSetting("risk_alerts_enabled", "1"));
+    }
+
+    public void setRiskAlertsEnabled(boolean enabled) {
+        setSetting("risk_alerts_enabled", enabled ? "1" : "0");
+    }
+
+    public boolean isHideAmountsLockscreen() {
+        return "1".equals(getSetting("hide_amounts_lockscreen", "1"));
+    }
+
+    public void setHideAmountsLockscreen(boolean enabled) {
+        setSetting("hide_amounts_lockscreen", enabled ? "1" : "0");
     }
 
     // -------------------- HELPER DATES --------------------

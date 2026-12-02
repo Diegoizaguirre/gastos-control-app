@@ -1,0 +1,508 @@
+diff --git a/README.md b/README.md
+index 71a1df7..15eefc8 100644
+--- a/README.md
++++ b/README.md
+@@ -47,3 +47,24 @@ El archivo APK (`v1.1.0`) ya está compilado, optimizado con `zipalign` y firmad
+ cd /home/izaguirre/.gemini/antigravity-ide/scratch/gastos_control_app
+ ./build_apk.sh
+ ```
++
++## Mascota financiera (módulo nuevo)
++
++En Inicio, debajo del presupuesto, aparece una tarjeta para adoptar un perro, gato o conejo. Se puede cambiar el nombre, alimentar y acariciar. Los diseños vectoriales y la animación se generan con Canvas; no hay recursos externos ni permisos nuevos. La elección de especie es permanente en esta versión.
++
++- Revisión diaria confirmada: 1 ración por fecha (también cuando no hubo movimientos); cada 7 días consecutivos, 3 raciones extra.
++- Cierre de mes: 5 raciones si hay 7 o más revisiones, el límite observado al empezar el seguimiento no cambió durante los refrescos, la moneda sigue siendo la misma y los gastos registrados del mes cerrado no superan ese límite. No hay recompensas retroactivas por meses no seguidos.
++- Alimentar consume 1 ración y suma 10 XP. Etapas: bebé 0, joven 60, adulto 180, experto 360 XP. No hay pérdida de progreso ni dinero real. No hay recompensa por insertar transacciones individuales.
++- Se persiste un único JSON en `settings.financial_pet_v1` (clave de la tabla, no columna). El respaldo existente lo exporta. Combinar conserva la mascota local si existe; reemplazar adopta el estado del respaldo si este incluye la clave. Un respaldo antiguo sin esa clave conserva la mascota local. Restaurar un respaldo anterior puede revertir progreso; no existe servidor ni protección contra manipular reloj/archivos.
++- El presupuesto usa los totales de la app, incluidas simulaciones guardadas y las limitaciones actuales de conversión de moneda. Las revisiones son autodeclaradas y no certifican el estado financiero real.
++
++### Validación en el IDE / dispositivo antes de publicar
++
++1. Compilar con `./build_apk.sh` en el entorno original (Android API 23 para compilación, Java 8 y dx). No cambiar firma ni borrar datos para actualizar. Si se distribuye una actualización, incrementar versionCode según la versión instalada.
++2. Adoptar cada especie en instalaciones de prueba independientes. Verificar diseño, animación, renombrado y ausencia de recortes en pantalla pequeña.
++3. Confirmar una revisión desde Mascota y repetirla desde Registrar Día: el saldo solo aumenta una vez. Cancelar el diálogo o un lote incompleto no debe dar alimento. Completar un lote sí. No registrar transacciones ficticias para obtener recompensas.
++4. Con una ración, alimentar: baja el inventario en 1 y sube 10 XP; sin alimento, el botón queda inactivo. Verificar cambios de etapa en 60, 180 y 360 XP. Reiniciar la app y confirmar persistencia.
++5. En una base de pruebas, verificar siete días consecutivos (+3 extra), interrupción de racha, cierre de mes con siete revisiones y presupuesto válido (+5 una sola vez), y ausencia de bonus si cambió el límite/moneda o se superó el presupuesto.
++6. Exportar respaldo, restaurar en otra instalación y comprobar estado. Combinar con mascota local debe conservarla. Verificar que saldo, historial y recordatorios siguen funcionando.
++
++La actualización no exige migración de SQLite. La aplicación sigue siendo offline.
+diff --git a/src/com/controlgastos/argon/BackupManager.java b/src/com/controlgastos/argon/BackupManager.java
+index 116a58b..7bf7ee0 100644
+--- a/src/com/controlgastos/argon/BackupManager.java
++++ b/src/com/controlgastos/argon/BackupManager.java
+@@ -133,6 +133,9 @@ public class BackupManager {
+             while (keys.hasNext()) {
+                 String k = keys.next();
+                 String v = settingsObj.optString(k, "");
++                // Never overwrite an existing local pet during a merge.
++                if (FinancialPet.STATE_KEY.equals(k) && !replaceExisting &&
++                        !db.getSetting(k, "").isEmpty()) continue;
+                 db.setSetting(k, v);
+                 settingsCount++;
+             }
+diff --git a/src/com/controlgastos/argon/FinancialPet.java b/src/com/controlgastos/argon/FinancialPet.java
+new file mode 100644
+index 0000000..25d9d59
+--- /dev/null
++++ b/src/com/controlgastos/argon/FinancialPet.java
+@@ -0,0 +1,394 @@
++package com.controlgastos.argon;
++
++import android.app.Activity;
++import android.app.AlertDialog;
++import android.content.Context;
++import android.content.DialogInterface;
++import android.content.res.ColorStateList;
++import android.graphics.Canvas;
++import android.graphics.Color;
++import android.graphics.Paint;
++import android.graphics.Path;
++import android.graphics.Typeface;
++import android.graphics.drawable.GradientDrawable;
++import android.os.SystemClock;
++import android.view.Gravity;
++import android.view.View;
++import android.widget.Button;
++import android.widget.EditText;
++import android.widget.LinearLayout;
++import android.widget.ProgressBar;
++import android.widget.ScrollView;
++import android.widget.TextView;
++import android.widget.Toast;
++import org.json.JSONObject;
++import org.json.JSONException;
++import java.util.Calendar;
++import java.text.SimpleDateFormat;
++import java.util.Locale;
++
++/** Mascota financiera: Android API 21+, Java 8, sin recursos ni permisos nuevos. */
++public final class FinancialPet {
++    public static final String STATE_KEY = "financial_pet_v1";
++    private static final int PRIMARY = 0xff5e72e4, TITLE = 0xff32325d, BODY = 0xff525f7f;
++    private static final int GREEN = 0xff19845e, MAX = 1000000;
++    private static final int[] STAGES = {0, 60, 180, 360};
++    private static final String[] AGE = {"Bebé", "Joven", "Adulto", "Experto"};
++    private static final String[] ANIMALS = {"Perro", "Gato", "Conejo"};
++    private static final String[] NAMES = {"Milo", "Luna", "Nube"};
++    private final Activity activity;
++    private final DatabaseHelper db;
++    private final LinearLayout card;
++    private final TextView headline, summary;
++    private final Button open;
++    private final PetView miniature;
++
++    private static final class State {
++        int species = -1, food, xp, streak, reviews;
++        String name = "", lastDay = "", month = "", currency = "";
++        double limit;
++        boolean budgetEligible;
++        int stage() { int n = 0; while (n < 3 && xp >= STAGES[n + 1]) n++; return n; }
++        boolean adopted() { return species >= 0 && species < 3; }
++    }
++
++    /** Instalar después de initViews, debajo de la tarjeta de presupuesto. */
++    public FinancialPet(Activity activity, DatabaseHelper db, LinearLayout dashboard) {
++        this.activity = activity;
++        this.db = db;
++        card = column(activity);
++        card.setPadding(dp(14), dp(12), dp(14), dp(12));
++        card.setBackground(rounded(Color.WHITE, 0xffe9ecef, 16));
++        card.setElevation(dp(2));
++        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
++        cp.topMargin = dp(14);
++        dashboard.addView(card, Math.min(2, dashboard.getChildCount()), cp);
++        TextView label = text("MASCOTA FINANCIERA", 11, PRIMARY, true);
++        card.addView(label);
++        LinearLayout row = new LinearLayout(activity);
++        row.setGravity(Gravity.CENTER_VERTICAL);
++        miniature = new PetView(activity, 0, 0);
++        miniature.setContentDescription("Ilustración de la mascota");
++        row.addView(miniature, new LinearLayout.LayoutParams(dp(100), dp(100)));
++        LinearLayout words = column(activity);
++        words.setPadding(dp(10), 0, 0, 0);
++        headline = text("", 17, TITLE, true);
++        summary = text("", 12, BODY, false);
++        words.addView(headline); words.addView(summary);
++        row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
++        card.addView(row);
++        open = button("Adoptar mascota", true);
++        card.addView(open);
++        open.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { showHome(); } });
++    }
++
++    private State load() {
++        State s = new State();
++        try {
++            JSONObject j = new JSONObject(db.getSetting(STATE_KEY, "{}"));
++            s.species = j.optInt("species", -1);
++            if (!s.adopted()) return new State();
++            s.name = j.optString("name", NAMES[s.species]);
++            s.food = bounded(j.optInt("food", 0));
++            s.xp = bounded(j.optInt("xp", 0));
++            s.streak = bounded(j.optInt("streak", 0));
++            s.reviews = Math.min(31, bounded(j.optInt("reviews", 0)));
++            s.lastDay = j.optString("lastDay", "");
++            s.month = j.optString("month", "");
++            s.currency = j.optString("currency", "");
++            s.limit = j.optDouble("limit", 0);
++            s.budgetEligible = j.optBoolean("budgetEligible", false) && validLimit(s.limit);
++        } catch (JSONException e) { return new State(); }
++        return s;
++    }
++
++    private void save(State s) {
++        try {
++            JSONObject j = new JSONObject();
++            j.put("species", s.species); j.put("name", s.name);
++            j.put("food", s.food); j.put("xp", s.xp); j.put("streak", s.streak);
++            j.put("reviews", s.reviews); j.put("lastDay", s.lastDay);
++            j.put("month", s.month); j.put("currency", s.currency);
++            j.put("limit", validLimit(s.limit) ? s.limit : 0);
++            j.put("budgetEligible", s.budgetEligible);
++            db.setSetting(STATE_KEY, j.toString());
++        } catch (JSONException e) { throw new IllegalStateException(e); }
++    }
++
++    private static int bounded(int n) { return Math.min(MAX, Math.max(0, n)); }
++    private static boolean validLimit(double n) { return n > 0 && !Double.isNaN(n) && !Double.isInfinite(n); }
++    private double currentLimit() {
++        try { double n = Double.parseDouble(db.getSetting("monthly_expense_limit", "0")); return validLimit(n) ? n : 0; }
++        catch (Exception e) { return 0; }
++    }
++    private static String yesterday() {
++        Calendar c = Calendar.getInstance(); c.add(Calendar.DAY_OF_YEAR, -1);
++        return new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(c.getTime());
++    }
++    private void startMonth(State s, String month, double limit, String currency) {
++        s.month = month; s.reviews = 0; s.limit = limit; s.currency = currency;
++        s.budgetEligible = validLimit(limit);
++    }
++
++    /** Recompensa al cerrar el mes, no por gastar cero. Presupuesto observado al iniciar
++     * seguimiento, sin cambios observados, misma moneda y al menos siete revisiones. */
++    private State sync() {
++        State s = load();
++        if (!s.adopted()) return s;
++        String month = DatabaseHelper.getCurrentMonthYear();
++        String currency = db.getDefaultCurrency().code;
++        double limit = currentLimit();
++        if (s.month.isEmpty()) {
++            startMonth(s, month, limit, currency); save(s);
++        } else if (month.compareTo(s.month) > 0) {
++            double spent = db.getMonthExpense(s.month);
++            if (s.budgetEligible && s.currency.equals(currency) && s.reviews >= 7
++                    && spent >= 0 && spent <= s.limit) {
++                s.food = bounded(s.food + 5);
++                toast("¡Presupuesto del mes cumplido! +5 raciones");
++            }
++            startMonth(s, month, limit, currency); save(s);
++        } else if (month.equals(s.month) && s.budgetEligible &&
++                (!s.currency.equals(currency) || Double.compare(s.limit, limit) != 0)) {
++            s.budgetEligible = false; save(s);
++        }
++        return s;
++    }
++
++    /** Llamar tras cambios financieros o al regresar a la Activity. */
++    public void refresh() { render(sync()); }
++    private void render(State s) {
++        miniature.setPet(s.adopted() ? s.species : 0, s.stage());
++        headline.setText(s.adopted() ? s.name + " · " + AGE[s.stage()] : "Adopta un compañero");
++        summary.setText(s.adopted() ? s.food + " raciones · " + s.xp + " XP\n" +
++                (DatabaseHelper.getTodayDatePrefix().equals(s.lastDay) ? "Revisión de hoy completada" : "Revisa tus finanzas hoy")
++                : "Perro, gato o conejo. Haz crecer a tu mascota con buenos hábitos.");
++        open.setText(s.adopted() ? "Cuidar mascota" : "Elegir mascota");
++    }
++
++    /** Confirmación explícita de que todos los movimientos del día están revisados. */
++    public void confirmDailyReview() {
++        State s = sync();
++        if (!s.adopted()) return;
++        String today = DatabaseHelper.getTodayDatePrefix();
++        if (today.compareTo(s.lastDay) <= 0 || !DatabaseHelper.getCurrentMonthYear().equals(s.month)) return;
++        s.streak = yesterday().equals(s.lastDay) ? bounded(s.streak + 1) : 1;
++        s.lastDay = today; s.reviews = Math.min(31, s.reviews + 1);
++        int reward = 1 + (s.streak % 7 == 0 ? 3 : 0);
++        s.food = bounded(s.food + reward);
++        save(s); render(s); toast("Revisión completada: +" + reward + " raciones");
++    }
++
++    private void showHome() {
++        State s = sync(); render(s);
++        if (!s.adopted()) { showAdoption(); return; }
++        ScrollView scroll = new ScrollView(activity);
++        LinearLayout root = column(activity); root.setPadding(dp(18), dp(10), dp(18), dp(16));
++        scroll.addView(root);
++        AlertDialog dialog = new AlertDialog.Builder(activity).setTitle("Tu compañero financiero")
++                .setView(scroll).setNegativeButton("Cerrar", null).create();
++        TextView name = text(s.name + " · " + ANIMALS[s.species], 22, TITLE, true);
++        name.setGravity(Gravity.CENTER); root.addView(name);
++        PetView pet = new PetView(activity, s.species, s.stage());
++        pet.setBackground(rounded(0xfff5f2ff, 0xffeae5fb, 20));
++        pet.setContentDescription("Mascota animada: " + ANIMALS[s.species] + ". Toca para acariciar.");
++        root.addView(pet, new LinearLayout.LayoutParams(-1, dp(210)));
++        pet.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { pet.celebrate(); } });
++        TextView stats = text("", 14, TITLE, true); stats.setGravity(Gravity.CENTER); root.addView(stats);
++        ProgressBar growth = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
++        growth.setProgressTintList(ColorStateList.valueOf(PRIMARY)); root.addView(growth, new LinearLayout.LayoutParams(-1, dp(12)));
++        TextView next = text("", 12, BODY, false); root.addView(next);
++        Button feed = button("", true); root.addView(feed);
++        Button review = button("", false); root.addView(review);
++        Button rename = button("Cambiar nombre", false); root.addView(rename);
++        TextView help = text("CÓMO CONSEGUIR ALIMENTO\n+1 por confirmar tus movimientos de hoy (incluso si no hubo ninguno).\n+3 extra cada 7 días consecutivos de revisión.\n+5 al cerrar un mes con al menos 7 revisiones y gastos registrados dentro del límite original, si no se detectaron cambios de presupuesto o moneda.\nCada ración aporta 10 XP. Tu mascota nunca pierde XP ni desaparece. No se usa dinero real.", 13, BODY, false);
++        help.setPadding(0, dp(12), 0, 0); root.addView(help);
++        Runnable update = new Runnable() { public void run() {
++            State a = sync(); if (!a.adopted()) { dialog.dismiss(); return; }
++            name.setText(a.name + " · " + ANIMALS[a.species]); pet.setPet(a.species, a.stage());
++            int activeStreak = (a.lastDay.equals(DatabaseHelper.getTodayDatePrefix()) || a.lastDay.equals(yesterday())) ? a.streak : 0;
++            stats.setText(AGE[a.stage()] + " · " + a.food + " raciones · " + a.xp + " XP\nRacha: " + activeStreak + " días");
++            int stage = a.stage();
++            growth.setMax(stage == 3 ? 1 : STAGES[stage + 1] - STAGES[stage]);
++            growth.setProgress(stage == 3 ? 1 : a.xp - STAGES[stage]);
++            next.setText(stage == 3 ? "Etapa máxima alcanzada. Puedes seguir cuidándola." : "Siguiente etapa: " + AGE[stage + 1] + " · faltan " + (STAGES[stage + 1] - a.xp) + " XP");
++            feed.setText("Alimentar · 1 ración (+10 XP)"); feed.setEnabled(a.food > 0); feed.setAlpha(a.food > 0 ? 1f : .5f);
++            boolean available = DatabaseHelper.getTodayDatePrefix().compareTo(a.lastDay) > 0;
++            review.setText(available ? "Revisar finanzas de hoy" : "Revisión de hoy completada"); review.setEnabled(available); review.setAlpha(available ? 1f : .5f);
++            render(a);
++        } };
++        feed.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
++            State a = sync(); if (!a.adopted() || a.food <= 0) return;
++            int oldStage = a.stage(); a.food--; a.xp = bounded(a.xp + 10); save(a);
++            update.run(); pet.celebrate(); if (a.stage() > oldStage) toast("¡" + a.name + " creció! " + AGE[a.stage()]);
++        } });
++        review.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
++            String message = "Ingresos de hoy: " + db.formatBaseMoney(db.getTodayTotalByType(Transaction.TYPE_INCOME)) +
++                    "\nGastos de hoy: " + db.formatBaseMoney(db.getTodayTotalByType(Transaction.TYPE_EXPENSE)) +
++                    "\n\nConfirma solo si ya anotaste y revisaste todos los movimientos de hoy. Puedes registrar gastos necesarios sin perder progreso.";
++            new AlertDialog.Builder(activity).setTitle("Revisión diaria").setMessage(message)
++                    .setNegativeButton("Aún no", null).setPositiveButton("Confirmar", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) { confirmDailyReview(); update.run(); } }).show();
++        } });
++        rename.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
++            EditText input = new EditText(activity); input.setSingleLine(true); input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(24)});
++            input.setText(load().name);
++            new AlertDialog.Builder(activity).setTitle("Nombre de tu mascota").setView(input)
++                    .setNegativeButton("Cancelar", null).setPositiveButton("Guardar", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
++                        State a = load(); String n = input.getText().toString().trim();
++                        if (a.adopted() && !n.isEmpty()) { a.name = n; save(a); update.run(); }
++                    } }).show();
++        } });
++        update.run(); dialog.show();
++    }
++
++    private void showAdoption() {
++        ScrollView scroll = new ScrollView(activity);
++        LinearLayout root = column(activity); root.setPadding(dp(16), dp(8), dp(16), dp(12)); scroll.addView(root);
++        root.addView(text("Elige un compañero. Los tres tienen las mismas recompensas y etapas de crecimiento.", 14, BODY, false));
++        AlertDialog dialog = new AlertDialog.Builder(activity).setTitle("Adopta tu mascota").setView(scroll).setNegativeButton("Cancelar", null).create();
++        String[] descriptions = {"Pelaje miel, orejas caídas y pañuelo azul.", "Pelaje gris lavanda, orejas puntiagudas y cola curva.", "Pelaje crema, orejas largas y pañuelo verde."};
++        for (int i = 0; i < 3; i++) {
++            final int choice = i;
++            LinearLayout row = new LinearLayout(activity); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(dp(4), dp(8), dp(4), dp(8));
++            PetView art = new PetView(activity, i, 0); row.addView(art, new LinearLayout.LayoutParams(dp(100), dp(110)));
++            LinearLayout desc = column(activity); desc.setPadding(dp(8), 0, 0, 0);
++            desc.addView(text(ANIMALS[i] + " · " + NAMES[i], 17, TITLE, true)); desc.addView(text(descriptions[i], 12, BODY, false));
++            Button adopt = button("Adoptar", true); desc.addView(adopt); row.addView(desc, new LinearLayout.LayoutParams(0, -2, 1)); root.addView(row);
++            adopt.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { new AlertDialog.Builder(activity).setTitle("¿Adoptar " + NAMES[choice] + "?")
++                    .setMessage("La elección es permanente en esta versión. Podrás cambiar su nombre.")
++                    .setNegativeButton("Volver", null).setPositiveButton("Adoptar", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
++                        if (load().adopted()) return;
++                        State a = new State(); a.species = choice; a.name = NAMES[choice];
++                        startMonth(a, DatabaseHelper.getCurrentMonthYear(), currentLimit(), db.getDefaultCurrency().code);
++                        save(a); render(a); dialog.dismiss(); showHome();
++                    } }).show(); } });
++        }
++        dialog.show();
++    }
++
++    private int dp(float n) { return Math.round(n * activity.getResources().getDisplayMetrics().density); }
++    private static LinearLayout column(Context c) { LinearLayout l = new LinearLayout(c); l.setOrientation(LinearLayout.VERTICAL); return l; }
++    private TextView text(String value, int size, int color, boolean bold) {
++        TextView t = new TextView(activity); t.setText(value); t.setTextSize(size); t.setTextColor(color);
++        if (bold) t.setTypeface(Typeface.DEFAULT, Typeface.BOLD); return t;
++    }
++    private GradientDrawable rounded(int color, int border, int radius) {
++        GradientDrawable d = new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius)); d.setStroke(dp(1), border); return d;
++    }
++    private Button button(String label, boolean primary) {
++        Button b = new Button(activity); b.setText(label); b.setAllCaps(false); b.setTextSize(13); b.setTextColor(primary ? Color.WHITE : PRIMARY);
++        b.setBackground(rounded(primary ? PRIMARY : 0xfff4f5ff, primary ? PRIMARY : 0xffe2e6fb, 10));
++        b.setMinHeight(dp(44)); b.setMinimumHeight(dp(44));
++        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(8); b.setLayoutParams(lp);
++        return b;
++    }
++    private void toast(String message) { Toast.makeText(activity, message, Toast.LENGTH_SHORT).show(); }
++
++    /** Ilustración vectorial original: cuerpo, cabeza, orejas, cola y accesorios por etapa.
++     * Respiración, parpadeo, movimiento de cola y salto con corazones al interactuar.
++     * No usa bitmaps, hilos ni temporizadores cuando la vista no está visible. */
++    private static final class PetView extends View {
++        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
++        private final Path path = new Path();
++        private static final float[] SIZES = {.73f,.85f,.96f,1f};
++        private static final int[] SIDES = {-1,1};
++        private int species, stage;
++        private long celebration;
++        PetView(Context c, int species, int stage) { super(c); this.species = species; this.stage = stage; }
++        void setPet(int species, int stage) { this.species = species; this.stage = stage; invalidate(); }
++        void celebrate() { celebration = SystemClock.uptimeMillis(); invalidate(); }
++        private void oval(Canvas c, int color, float x, float y, float rx, float ry) {
++            p.setColor(color); p.setStyle(Paint.Style.FILL); c.drawOval(x-rx,y-ry,x+rx,y+ry,p);
++        }
++        private void line(Canvas c, int color, float width, float... xy) {
++            p.setColor(color); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(width); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND);
++            path.reset(); path.moveTo(xy[0],xy[1]); for(int i=2;i<xy.length;i+=2) path.lineTo(xy[i],xy[i+1]); c.drawPath(path,p); p.setStyle(Paint.Style.FILL);
++        }
++        private void poly(Canvas c, int color, float... xy) {
++            p.setColor(color); p.setStyle(Paint.Style.FILL); path.reset(); path.moveTo(xy[0],xy[1]);
++            for(int i=2;i<xy.length;i+=2) path.lineTo(xy[i],xy[i+1]); path.close(); c.drawPath(path,p);
++        }
++        private void ear(Canvas c, float x,float y,float angle,float rx,float ry,int base,int inner) {
++            c.save(); c.rotate(angle,x,y); oval(c,base,x,y,rx,ry); oval(c,inner,x,y,rx*.52f,ry*.72f); c.restore();
++        }
++        private void heart(Canvas c,float x,float y,float scale,int color) {
++            c.save(); c.translate(x,y); c.scale(scale,scale); oval(c,color,-5,-3,6,6); oval(c,color,5,-3,6,6); poly(c,color,-11,0,11,0,0,13); c.restore();
++        }
++        @Override protected void onDraw(Canvas c) {
++            super.onDraw(c);
++            if(getWidth()==0 || getHeight()==0) return;
++            long now = SystemClock.uptimeMillis(); float t = (now%6000)/1000f;
++            float elapsed = celebration == 0 ? 99f : (now-celebration)/1000f;
++            float wave = (float)Math.sin(t*3.1), jump = elapsed < .65f ? 13f*(float)Math.sin(Math.PI*elapsed/.65f) : 0;
++            float scale = Math.min(getWidth(),getHeight())/220f;
++            c.save(); c.translate(getWidth()/2f,getHeight()/2f); c.scale(scale,scale); c.translate(-110,-110);
++            oval(c,0x1852527f,110,190,56,9);
++            float size = SIZES[stage];
++            c.translate(110,187-jump); c.scale(size,size*(1+wave*.012f)); c.translate(-110,-187);
++            int base = species==0 ? 0xffe8ad72 : species==1 ? 0xff9a91ba : 0xfff2e3d0;
++            int dark = species==0 ? 0xffa96843 : species==1 ? 0xff74658f : 0xffd8bfa5;
++            int light = species==1 ? 0xffe6dff3 : 0xfffff4e7;
++            int ink = 0xff42364d, pink = 0xffeea5ad;
++            int scarf = species==0 ? 0xff5e72e4 : species==1 ? 0xffb47ad6 : 0xff55b69b;
++            // Tail behind body; a distinctive silhouette for each species.
++            c.save(); c.rotate(wave*8,150,158);
++            if(species==0) { ear(c,168,145,35,10,24,dark,base); }
++            else if(species==1) {
++                p.setColor(dark); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(15); p.setStrokeCap(Paint.Cap.ROUND);
++                path.reset(); path.moveTo(150,165); path.cubicTo(195,170,191,115,167,113); c.drawPath(path,p); p.setStyle(Paint.Style.FILL);
++            } else { oval(c,Color.WHITE,161,163,16,15); }
++            c.restore();
++            oval(c,dark,110,151,49,38); oval(c,base,110,147,46,38); oval(c,light,110,152,28,30);
++            oval(c,dark,79,177,23,12); oval(c,dark,141,177,23,12);
++            oval(c,base,79,174,22,11); oval(c,base,141,174,22,11);
++            // Ears, then the head. Adults have a taller torso and narrower head.
++            float headY = stage>=2 ? 96 : 101;
++            float headRx = stage>=2 ? 47 : 53;
++            if(species==0) {
++                ear(c,63,headY+1,22,19,34,dark,0xffc78660);
++                ear(c,157,headY+1,-22,19,34,dark,0xffc78660);
++            } else if(species==1) {
++                poly(c,dark,60,headY-5,65,headY-54,98,headY-29);
++                poly(c,dark,160,headY-5,155,headY-54,122,headY-29);
++                poly(c,pink,69,headY-19,70,headY-42,88,headY-29);
++                poly(c,pink,151,headY-19,150,headY-42,132,headY-29);
++            } else {
++                ear(c,85,headY-49,-12+wave*2,15,42,dark,pink);
++                ear(c,134,headY-49,12-wave*2,15,42,dark,pink);
++                ear(c,85,headY-49,-12+wave*2,13,39,base,pink);
++                ear(c,134,headY-49,12-wave*2,13,39,base,pink);
++            }
++            oval(c,dark,110,headY+2,headRx+1,42); oval(c,base,110,headY,headRx,41);
++            if(species==0) oval(c,light,110,headY-23,13,15);
++            if(species==1) { line(c,dark,3,100,headY-33,105,headY-24); line(c,dark,3,110,headY-36,110,headY-25); line(c,dark,3,120,headY-33,115,headY-24); }
++            oval(c,light,110,headY+17,27,17);
++            boolean blink = now%3900>3700;
++            for(int side : SIDES) {
++                float x=110+side*21;
++                if(blink) line(c,ink,3,x-5,headY-3,x+5,headY-3);
++                else { oval(c,ink,x,headY-3,5.7f,7); oval(c,Color.WHITE,x-1.4f,headY-5,1.8f,2.2f); }
++                oval(c,pink,110+side*33,headY+12,8,4);
++            }
++            if(species==0) oval(c,ink,110,headY+10,8,5);
++            else poly(c,ink,104,headY+8,116,headY+8,110,headY+14);
++            line(c,ink,2,110,headY+13,110,headY+20,105,headY+23,101,headY+21);
++            line(c,ink,2,110,headY+20,115,headY+23,119,headY+21);
++            if(species==1) for(int side : SIDES) {
++                line(c,dark,1.7f,110+side*29,headY+14,110+side*44,headY+10);
++                line(c,dark,1.7f,110+side*29,headY+19,110+side*45,headY+21);
++            }
++            if(species==2) { oval(c,Color.WHITE,110,headY+25,5,4); line(c,dark,1,110,headY+23,110,headY+28); }
++            if(stage>=1) {
++                oval(c,scarf,110,headY+40,31,7);
++                poly(c,scarf,93,headY+39,127,headY+39,117,headY+63);
++            }
++            if(stage>=2) { oval(c,0xffffcc65,117,headY+52,6,6); oval(c,0xffffe7a8,116,headY+51,3,3); }
++            if(stage==3) { // Gold star badge, not a different species or paid item.
++                float[] pts=new float[20]; for(int i=0;i<10;i++){double a=-Math.PI/2+i*Math.PI/5;float r=i%2==0?12:5.5f;pts[i*2]=151+(float)Math.cos(a)*r;pts[i*2+1]=143+(float)Math.sin(a)*r;} poly(c,0xfff5b93d,pts);
++            }
++            if(elapsed<1.3f) { heart(c,66,58-elapsed*26,.75f,0xfff58eac); heart(c,155,48-elapsed*23,1f,0xffee83a6); }
++            c.restore();
++            if(isShown() && getWindowVisibility()==View.VISIBLE) postInvalidateDelayed(50);
++        }
++    }
++}
+diff --git a/src/com/controlgastos/argon/MainActivity.java b/src/com/controlgastos/argon/MainActivity.java
+index 6e77c7c..3ee163d 100644
+--- a/src/com/controlgastos/argon/MainActivity.java
++++ b/src/com/controlgastos/argon/MainActivity.java
+@@ -54,6 +54,7 @@ public class MainActivity extends Activity {
+     private static final int REQ_POST_NOTIFICATIONS = 7001;
+ 
+     private DatabaseHelper db;
++    private FinancialPet financialPet;
+ 
+     // Navigation Tabs
+     private Button tabDashboard, tabHistory, tabCategories, tabRecurring, tabBackup, tabSettings;
+@@ -123,6 +124,7 @@ public class MainActivity extends Activity {
+         catSelectedCal = Calendar.getInstance();
+ 
+         initViews();
++        financialPet = new FinancialPet(this, db, (LinearLayout) ((ScrollView) viewTabDashboard).getChildAt(0));
+         setupNavigation();
+         setupActions();
+ 
+@@ -658,6 +660,7 @@ public class MainActivity extends Activity {
+     }
+ 
+     private void refreshAllData() {
++        if (financialPet != null) financialPet.refresh();
+         String currentMonth = DatabaseHelper.getCurrentMonthYear();
+         CurrencyItem defCur = db.getDefaultCurrency();
+         if (tvBalanceLabel != null) {
+@@ -1579,7 +1582,10 @@ public class MainActivity extends Activity {
+                         rate
+                 );
+ 
+-                db.insertTransaction(t);
++                if (db.insertTransaction(t) < 0) {
++                    Toast.makeText(MainActivity.this, "No se pudo guardar el movimiento. Intenta de nuevo.", Toast.LENGTH_SHORT).show();
++                    return;
++                }
+ 
+                 if (isFixed) {
+                     FixedTransaction ft = new FixedTransaction(desc, type, originalAmount, cat, 1, selCur.code);
+@@ -1599,6 +1605,8 @@ public class MainActivity extends Activity {
+ 
+                 if (isDailyBatchStep && !pendingDailyBatchTypes.isEmpty()) {
+                     openNextDailyBatchItem();
++                } else if (isDailyBatchStep && financialPet != null) {
++                    financialPet.confirmDailyReview();
+                 }
+             }
+         });
+@@ -1970,6 +1978,7 @@ public class MainActivity extends Activity {
+                 if (incN > 20) incN = 20;
+ 
+                 if (expN == 0 && incN == 0) {
++                    if (financialPet != null) financialPet.confirmDailyReview();
+                     dialog.dismiss();
+                     Toast.makeText(MainActivity.this, "¡Perfecto! Día al corriente.", Toast.LENGTH_SHORT).show();
+                     return;
+@@ -2007,6 +2016,7 @@ public class MainActivity extends Activity {
+         btnClose.setOnClickListener(new View.OnClickListener() {
+             @Override
+             public void onClick(View v) {
++                if (financialPet != null) financialPet.confirmDailyReview();
+                 dialog.dismiss();
+             }
+         });

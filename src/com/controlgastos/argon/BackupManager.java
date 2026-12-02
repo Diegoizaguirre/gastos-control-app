@@ -27,7 +27,7 @@ import java.util.UUID;
 
 public class BackupManager {
 
-    public static final int CURRENT_SCHEMA_VERSION = 4;
+    public static final int CURRENT_SCHEMA_VERSION = 6;
     public static final int MAX_BACKUP_BYTES = 15 * 1024 * 1024; // 15 MB DoS guard
     private static final String PRE_RESTORE_SNAPSHOT_FILE = "pre_restore_snapshot.json";
 
@@ -47,6 +47,10 @@ public class BackupManager {
         public List<TransferItem> transfers = new ArrayList<>();
         public List<Long> serializedTransferIds = new ArrayList<>();
         public List<MerchantRuleItem> merchantRules = new ArrayList<>();
+        public List<CategoryBudgetItem> categoryBudgets = new ArrayList<>();
+        public List<SavingsGoalItem> savingsGoals = new ArrayList<>();
+        public List<Long> serializedGoalIds = new ArrayList<>();
+        public List<GoalContributionItem> goalContributions = new ArrayList<>();
         public List<Transaction> transactions = new ArrayList<>();
         public List<FixedTransaction> fixedTransactions = new ArrayList<>();
         public List<RecurringOccurrence> occurrences = new ArrayList<>();
@@ -185,6 +189,60 @@ public class BackupManager {
             ruleArray.put(obj);
         }
         root.put("merchant_rules", ruleArray);
+
+        // 2f. Category Budgets (Phase 3 - schema_version 5)
+        JSONArray budgetArray = new JSONArray();
+        for (CategoryBudgetItem b : db.getAllCategoryBudgets(true)) {
+            JSONObject obj = new JSONObject();
+            obj.put("uuid", b.uuid);
+            obj.put("category_name", b.categoryName);
+            if (b.categoryId != null) obj.put("category_id", b.categoryId);
+            obj.put("limit_minor", b.limitMinor);
+            obj.put("currency_code", b.currencyCode);
+            obj.put("currency_scale", b.currencyScale);
+            obj.put("alert_80_enabled", b.alert80Enabled ? 1 : 0);
+            obj.put("alert_100_enabled", b.alert100Enabled ? 1 : 0);
+            obj.put("last_alert_80_month", b.lastAlert80Month != null ? b.lastAlert80Month : "");
+            obj.put("last_alert_100_month", b.lastAlert100Month != null ? b.lastAlert100Month : "");
+            obj.put("is_active", b.isActive);
+            budgetArray.put(obj);
+        }
+        root.put("budgets", budgetArray);
+
+        // 2g. Savings Goals & Contributions (Phase 4 - schema_version 6)
+        JSONArray goalsArray = new JSONArray();
+        for (SavingsGoalItem g : db.getAllSavingsGoals(true)) {
+            JSONObject obj = new JSONObject();
+            obj.put("id", g.id);
+            obj.put("uuid", g.uuid);
+            obj.put("name", g.name);
+            obj.put("target_amount_minor", g.targetAmountMinor);
+            obj.put("saved_amount_minor", g.savedAmountMinor);
+            obj.put("currency_code", g.currencyCode);
+            obj.put("currency_scale", g.currencyScale);
+            obj.put("target_date", g.targetDate != null ? g.targetDate : "");
+            if (g.linkedAccountId != null) obj.put("linked_account_id", g.linkedAccountId);
+            obj.put("is_archived", g.isArchived);
+            obj.put("created_at", g.createdAt != null ? g.createdAt : "");
+            goalsArray.put(obj);
+        }
+        root.put("savings_goals", goalsArray);
+
+        JSONArray contribArray = new JSONArray();
+        for (GoalContributionItem gc : db.getAllGoalContributions()) {
+            JSONObject obj = new JSONObject();
+            obj.put("uuid", gc.uuid);
+            obj.put("goal_id", gc.goalId);
+            obj.put("type", gc.type);
+            obj.put("amount_minor", gc.amountMinor);
+            obj.put("currency_code", gc.currencyCode);
+            obj.put("currency_scale", gc.currencyScale);
+            obj.put("date", gc.date);
+            obj.put("note", gc.note != null ? gc.note : "");
+            if (gc.linkedTransferId != null) obj.put("linked_transfer_id", gc.linkedTransferId);
+            contribArray.put(obj);
+        }
+        root.put("goal_contributions", contribArray);
 
         // 3. Transactions (oldest first for natural chronological order)
         JSONArray txArray = new JSONArray();
@@ -758,9 +816,82 @@ public class BackupManager {
             }
         }
 
+        // 7. Category Budgets (optional, schema_version >= 5)
+        if (root.has("budgets") && !root.isNull("budgets")) {
+            JSONArray budgetArr = root.getJSONArray("budgets");
+            for (int i = 0; i < budgetArr.length(); i++) {
+                JSONObject obj = budgetArr.getJSONObject(i);
+                String catName = obj.optString("category_name", "").trim();
+                long limMinor = obj.optLong("limit_minor", 0L);
+                if (catName.isEmpty() || limMinor <= 0) continue;
+                CategoryBudgetItem b = new CategoryBudgetItem();
+                b.uuid = obj.has("uuid") && !obj.optString("uuid", "").trim().isEmpty()
+                        ? obj.getString("uuid").trim() : UUID.randomUUID().toString();
+                b.categoryName = catName;
+                if (obj.has("category_id") && !obj.isNull("category_id")) b.categoryId = obj.getLong("category_id");
+                b.limitMinor = limMinor;
+                b.currencyCode = obj.optString("currency_code", backupDefaultCurrencyCode).trim().toUpperCase(Locale.US);
+                b.currencyScale = obj.optInt("currency_scale", backupDefaultCurrencyScale);
+                b.alert80Enabled = obj.optInt("alert_80_enabled", 1) == 1;
+                b.alert100Enabled = obj.optInt("alert_100_enabled", 1) == 1;
+                b.lastAlert80Month = obj.optString("last_alert_80_month", "");
+                b.lastAlert100Month = obj.optString("last_alert_100_month", "");
+                b.isActive = obj.optInt("is_active", 1) == 1 ? 1 : 0;
+                plan.categoryBudgets.add(b);
+            }
+        }
+
+        // 8. Savings Goals & Contributions (optional, schema_version >= 6)
+        if (root.has("savings_goals") && !root.isNull("savings_goals")) {
+            JSONArray gArr = root.getJSONArray("savings_goals");
+            for (int i = 0; i < gArr.length(); i++) {
+                JSONObject obj = gArr.getJSONObject(i);
+                String name = obj.optString("name", "").trim();
+                long targetMinor = obj.optLong("target_amount_minor", 0L);
+                if (name.isEmpty() || targetMinor <= 0) continue;
+                SavingsGoalItem g = new SavingsGoalItem();
+                long oldId = obj.optLong("id", i + 1);
+                g.uuid = obj.has("uuid") && !obj.optString("uuid", "").trim().isEmpty()
+                        ? obj.getString("uuid").trim() : UUID.randomUUID().toString();
+                g.name = name;
+                g.targetAmountMinor = targetMinor;
+                g.savedAmountMinor = Math.max(0L, obj.optLong("saved_amount_minor", 0L));
+                g.currencyCode = obj.optString("currency_code", backupDefaultCurrencyCode).trim().toUpperCase(Locale.US);
+                g.currencyScale = obj.optInt("currency_scale", backupDefaultCurrencyScale);
+                g.targetDate = obj.optString("target_date", "").trim();
+                if (obj.has("linked_account_id") && !obj.isNull("linked_account_id")) g.linkedAccountId = obj.getLong("linked_account_id");
+                g.isArchived = obj.optInt("is_archived", 0) == 1 ? 1 : 0;
+                g.createdAt = obj.optString("created_at", DatabaseHelper.getCurrentDateTime());
+                plan.savingsGoals.add(g);
+                plan.serializedGoalIds.add(oldId);
+            }
+        }
+        if (root.has("goal_contributions") && !root.isNull("goal_contributions")) {
+            JSONArray cArr = root.getJSONArray("goal_contributions");
+            for (int i = 0; i < cArr.length(); i++) {
+                JSONObject obj = cArr.getJSONObject(i);
+                long amtMinor = obj.optLong("amount_minor", 0L);
+                if (amtMinor <= 0) continue;
+                GoalContributionItem gc = new GoalContributionItem();
+                gc.uuid = obj.has("uuid") && !obj.optString("uuid", "").trim().isEmpty()
+                        ? obj.getString("uuid").trim() : UUID.randomUUID().toString();
+                gc.goalId = obj.optLong("goal_id", 0L);
+                gc.type = obj.optString("type", GoalContributionItem.TYPE_CONTRIBUTE);
+                gc.amountMinor = amtMinor;
+                gc.currencyCode = obj.optString("currency_code", backupDefaultCurrencyCode).trim().toUpperCase(Locale.US);
+                gc.currencyScale = obj.optInt("currency_scale", backupDefaultCurrencyScale);
+                gc.date = obj.optString("date", DatabaseHelper.getCurrentDateTime());
+                gc.note = obj.optString("note", "");
+                if (obj.has("linked_transfer_id") && !obj.isNull("linked_transfer_id")) gc.linkedTransferId = obj.getLong("linked_transfer_id");
+                plan.goalContributions.add(gc);
+            }
+        }
+
         plan.isEmptyBackup = plan.transactions.isEmpty()
                 && plan.fixedTransactions.isEmpty()
-                && plan.reminders.isEmpty();
+                && plan.reminders.isEmpty()
+                && plan.categoryBudgets.isEmpty()
+                && plan.savingsGoals.isEmpty();
 
         return plan;
     }
@@ -850,6 +981,7 @@ public class BackupManager {
         Set<String> existingTxUuids = (mode == MODE_MERGE) ? dbHelper.getAllTransactionUuids() : new HashSet<String>();
         Set<String> existingFixedUuids = getExistingUuids(db, DatabaseHelper.TABLE_FIXED);
         Set<String> existingRemUuids = getExistingUuids(db, DatabaseHelper.TABLE_REMINDERS);
+        String existingLocalPetState = dbHelper.getSetting(FinancialPet.STATE_KEY, "");
 
         db.beginTransaction();
         try {
@@ -858,6 +990,9 @@ public class BackupManager {
                 db.delete(DatabaseHelper.TABLE_TRANSFERS, null, null);
                 db.delete(DatabaseHelper.TABLE_OCCURRENCES, null, null);
                 db.delete(DatabaseHelper.TABLE_FIXED, null, null);
+                db.delete(DatabaseHelper.TABLE_BUDGETS, null, null);
+                db.delete(DatabaseHelper.TABLE_GOAL_CONTRIBUTIONS, null, null);
+                db.delete(DatabaseHelper.TABLE_SAVINGS_GOALS, null, null);
                 db.delete(DatabaseHelper.TABLE_REMINDERS, null, null);
                 db.delete(DatabaseHelper.TABLE_MERCHANT_RULES, null, null);
                 if (!plan.accounts.isEmpty()) {
@@ -956,10 +1091,15 @@ public class BackupManager {
                 dbHelper.upsertMerchantRuleInTx(db, mr.merchantPattern, mr.targetCategory, mappedAcct);
             }
 
-            // 2. Settings
+            // 2. Settings (respect FinancialPet merge rule: never overwrite an existing local pet during merge)
             for (Map.Entry<String, String> entry : plan.settings.entrySet()) {
-                if (mode == MODE_REPLACE || !"initial_currency_configured".equals(entry.getKey())) {
-                    dbHelper.setSettingInTx(db, entry.getKey(), entry.getValue());
+                String k = entry.getKey();
+                if (FinancialPet.STATE_KEY.equals(k)
+                        && FinancialPetCore.shouldKeepExistingLocalPetOnRestore(mode == MODE_MERGE, existingLocalPetState)) {
+                    continue;
+                }
+                if (mode == MODE_REPLACE || !"initial_currency_configured".equals(k)) {
+                    dbHelper.setSettingInTx(db, k, entry.getValue());
                 }
             }
             // Migrate legacy limit if v1/v2 backup lacked monthly_expense_limit_minor
@@ -1035,6 +1175,75 @@ public class BackupManager {
                 }
                 dbHelper.insertReminderInTx(db, r);
                 insertedRem++;
+            }
+
+            // 7. Category Budgets
+            Set<String> existingBudgetUuids = getExistingUuids(db, DatabaseHelper.TABLE_BUDGETS);
+            for (CategoryBudgetItem b : plan.categoryBudgets) {
+                if (mode == MODE_MERGE && existingBudgetUuids.contains(b.uuid)) {
+                    continue;
+                }
+                android.content.ContentValues bcv = new android.content.ContentValues();
+                bcv.put("uuid", b.uuid);
+                bcv.put("category_name", b.categoryName);
+                if (b.categoryId != null && oldToNewCatId.containsKey(b.categoryId)) {
+                    bcv.put("category_id", oldToNewCatId.get(b.categoryId));
+                }
+                bcv.put("limit_minor", b.limitMinor);
+                bcv.put("currency_code", b.currencyCode);
+                bcv.put("currency_scale", b.currencyScale);
+                bcv.put("alert_80_enabled", b.alert80Enabled ? 1 : 0);
+                bcv.put("alert_100_enabled", b.alert100Enabled ? 1 : 0);
+                bcv.put("last_alert_80_month", b.lastAlert80Month);
+                bcv.put("last_alert_100_month", b.lastAlert100Month);
+                bcv.put("is_active", b.isActive);
+                db.insertWithOnConflict(DatabaseHelper.TABLE_BUDGETS, null, bcv, SQLiteDatabase.CONFLICT_REPLACE);
+            }
+
+            // 8. Savings Goals & Contributions (Phase 4)
+            Map<Long, Long> oldToNewGoalId = new HashMap<>();
+            Set<String> existingGoalUuids = getExistingUuids(db, DatabaseHelper.TABLE_SAVINGS_GOALS);
+            for (int i = 0; i < plan.savingsGoals.size(); i++) {
+                SavingsGoalItem g = plan.savingsGoals.get(i);
+                long oldId = plan.serializedGoalIds.get(i);
+                if (mode == MODE_MERGE && existingGoalUuids.contains(g.uuid)) {
+                    continue;
+                }
+                android.content.ContentValues gcv = new android.content.ContentValues();
+                gcv.put("uuid", g.uuid);
+                gcv.put("name", g.name);
+                gcv.put("target_amount_minor", g.targetAmountMinor);
+                gcv.put("saved_amount_minor", g.savedAmountMinor);
+                gcv.put("currency_code", g.currencyCode);
+                gcv.put("currency_scale", g.currencyScale);
+                gcv.put("target_date", g.targetDate);
+                if (g.linkedAccountId != null && oldToNewAcctId.containsKey(g.linkedAccountId)) {
+                    gcv.put("linked_account_id", oldToNewAcctId.get(g.linkedAccountId));
+                }
+                gcv.put("is_archived", g.isArchived);
+                gcv.put("created_at", g.createdAt);
+                long newGoalId = db.insertWithOnConflict(DatabaseHelper.TABLE_SAVINGS_GOALS, null, gcv, SQLiteDatabase.CONFLICT_REPLACE);
+                oldToNewGoalId.put(oldId, newGoalId);
+            }
+
+            Set<String> existingContribUuids = getExistingUuids(db, DatabaseHelper.TABLE_GOAL_CONTRIBUTIONS);
+            for (GoalContributionItem gc : plan.goalContributions) {
+                if (mode == MODE_MERGE && existingContribUuids.contains(gc.uuid)) continue;
+                Long mappedGoalId = oldToNewGoalId.get(gc.goalId);
+                if (mappedGoalId == null) continue;
+                android.content.ContentValues ccv = new android.content.ContentValues();
+                ccv.put("uuid", gc.uuid);
+                ccv.put("goal_id", mappedGoalId);
+                ccv.put("type", gc.type);
+                ccv.put("amount_minor", gc.amountMinor);
+                ccv.put("currency_code", gc.currencyCode);
+                ccv.put("currency_scale", gc.currencyScale);
+                ccv.put("date", gc.date);
+                ccv.put("note", gc.note);
+                if (gc.linkedTransferId != null && oldToNewTrfId.containsKey(gc.linkedTransferId)) {
+                    ccv.put("linked_transfer_id", oldToNewTrfId.get(gc.linkedTransferId));
+                }
+                db.insertWithOnConflict(DatabaseHelper.TABLE_GOAL_CONTRIBUTIONS, null, ccv, SQLiteDatabase.CONFLICT_IGNORE);
             }
 
             db.setTransactionSuccessful();

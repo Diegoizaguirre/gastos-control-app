@@ -1,5 +1,63 @@
 # Changelog — Control de Gastos Argon
 
+## [1.7.0-fase4] — 2026-12-02 (Rama `mejoras-chatgpt-fase1`)
+Integración completa de **Mascota Financiera (`mascota_financiera.patch`)**, **Rediseño Gráfico Argon Pets (`DESIGN_v2.md`)** y **Fase 4: Planificación, Metas de Ahorro, Calendario Financiero y Proyecciones 30/60/90 días** (Sección 6 de la especificación técnica):
+
+### Mascota Financiera (`FinancialPet.java` + `FinancialPetCore.java`)
+- Integración manual limpia sobre Fase 1–3 conservando el 100 % de las reglas originales del parche (`mascota_financiera.patch` fallaba al aplicar automáticamente con `git apply --check` sobre `BackupManager.java` y `MainActivity.java` por evolución previa de Fases 1–3).
+- Tres especies adoptables en Canvas vectorial 100 % offline: **Milo** (Perro), **Luna** (Gato) y **Nube** (Conejo), con 4 etapas (`Bebé` 0 XP, `Joven` 60 XP, `Adulto` 180 XP, `Experto` 360 XP), animaciones suaves (respiración, parpadeo, cola, corazones al interactuar) y respeto a movimiento reducido (`ANIMATOR_DURATION_SCALE`).
+- Recompensas originales exactas: `+1` ración por revisión diaria confirmada (incluso sin movimientos), `+3` raciones extra cada 7 días consecutivos, `+5` raciones al cerrar mes con ≥ 7 revisiones y gastos dentro del límite original sin cambios de límite/moneda; alimentar consume 1 ración y otorga `+10 XP` sin dinero real ni penalizaciones.
+- Persistencia única en `settings.financial_pet_v1` (sin tabla nueva). `BackupManager` conserva la mascota local existente al **Combinar** y adopta la del respaldo al **Reemplazar** (conservando la local si un respaldo antiguo no incluye la clave).
+- Hooks exactos conectados en el flujo de revisión diaria (`MainActivity.java`) y nueva pestaña dedicada **Mascota** + tarjeta compacta en **Inicio** + indicador de racha/raciones en cabecera.
+
+### Rediseño Gráfico Argon Pets (`DESIGN_v2.md` v2.0)
+- Paleta semántica `DESIGN_v2.md` en `res/values/colors.xml` (`primary #7357E8`, `income #35C98B`, `expense #F57078`, `reward #FFC857`, `background #F8F7FC`) preservando todos los alias `argon_*` y el modo oscuro.
+- Nuevas dimensiones (`res/values/dimens.xml`), tarjetas redondeadas `20dp`, tarjeta lavanda para mascota (`bg_card_pet.xml`), botones con relieve táctil de `4dp` y estado presionado (`bg_button_primary`, `bg_button_income`, `bg_button_expense`, `bg_button_reward`, `bg_button_secondary`) y tipografía `sans-serif-medium` sin mayúsculas forzadas.
+- Navegación inferior de 5 destinos: **Inicio | Movim. | Análisis | Mascota | Plan**, con accesos rápidos en cabecera a **Cuentas y Tarjetas**, **Respaldo y CSV**, **Mascota** y **Ajustes**.
+- Documentación de recursos/licencias en `THIRD_PARTY_NOTICES.md`.
+
+### Fase 4 — Planificación, Metas, Calendario y Proyecciones (`DATABASE_VERSION = 6`)
+- Migración SQLite incremental y transaccional `v5 → v6` sin `DROP TABLE`: nuevas tablas `savings_goals` y `goal_contributions` con índices por `uuid` y `goal_id`.
+- **Metas de ahorro (`SavingsGoalItem`, `GoalContributionItem`, `FinancialPlanningUtils`):** creación, aportes (`CONTRIBUTE`) y retiros/desasignaciones (`WITHDRAW`) atómicos que **nunca** cuentan como gasto global; control explícito de liquidez libre no asignada para evitar contar el mismo dinero dos veces entre metas distintas; cálculo de avance `%` y aporte diario/mensual requerido hasta fecha objetivo.
+- **Calendario financiero:** consolidación cronológica de gastos/ingresos fijos, vencimientos de tarjetas de crédito con deuda y recordatorios, diferenciando estados **PAGADO**, **PENDIENTE** y **VENCIDO**.
+- **Proyección de flujo 30 / 60 / 90 días:** `liquidez actual + ingresos previstos − gastos previstos`, excluyendo recurrencias ya aplicadas (`recurring_occurrences`) y recordatorios pagados para evitar doble conteo; reporta saldo final, saldo mínimo proyectado, fecha de primer déficit, supuestos explícitos y simulador de **escenarios What-If temporales en memoria** sin alterar la base real.
+- **Alertas de riesgo y privacidad (`BudgetManager`):** alertas diarias de riesgo de déficit proyectado (`risk_alerts_enabled`) con protección de pantalla bloqueada activada por defecto (`hide_amounts_lockscreen`, usando `Notification.VISIBILITY_PRIVATE` + versión pública sin montos).
+- `BackupManager` actualizado a `CURRENT_SCHEMA_VERSION = 6` para respaldar y restaurar atómicamente `savings_goals` y `goal_contributions`, manteniendo retrocompatibilidad con `v1`–`v5`.
+
+---
+
+## [1.6.0-fase3] — 2026-12-02 (Rama `mejoras-chatgpt-fase1`)
+Implementación completa de **Fase 3: Dashboard, Presupuestos, Análisis, Exportación CSV y Tema Oscuro** (Sección 5 de la especificación técnica):
+
+### 5.1 Navegación Inferior de 5 Destinos y Tema Oscuro
+- Encabezado compacto con accesos rápidos a **Respaldo/CSV (`💾 CSV/JSON`)** y **Ajustes (`⚙ Ajustes`)**, y nueva barra de navegación inferior de 5 destinos: **Inicio**, **Movimientos**, **Cuentas**, **Análisis** y **Planificación**.
+- Nuevo **Tema Oscuro** (`swDarkMode` en Ajustes, persistido en `settings.dark_mode_enabled`) con paleta Argon Dark de alto contraste, áreas táctiles accesibles y etiquetas `contentDescription`.
+
+### 5.2 Dashboard Enriquecido
+- Muestra **Ahorro neto del mes** y **Tasa de ahorro** (`(ingresos - gastos) / ingresos × 100`, o `"No disponible"` cuando `ingresos = 0`).
+- Tarjeta de presupuesto con **gasto diario disponible** (`restante / días restantes incluyendo hoy`) y advertencia explícita de **sobregasto negativo** (sin ocultar valores negativos).
+- Nueva tarjeta de **Próximos pagos y compromisos** (recordatorios pendientes y fechas de pago próximas de tarjetas de crédito).
+
+### 5.3 Movimientos: Búsqueda, Filtros Multicriterio y Deshacer Eliminación
+- Motor `TransactionFilterUtils`: búsqueda en tiempo real por concepto/categoría/moneda/origen, filtros combinables por período, tipo, cuenta, origen y moneda, y ordenamiento (`Más recientes`, `Más antiguos`, `Mayor monto`, `Menor monto`).
+- Banner inmediato **Deshacer (`↶ Deshacer`)** al eliminar un movimiento, reinsertándolo atómicamente (`restoreDeletedTransactionAtomic`) con su `UUID`, cuenta, categoría y montos originales.
+
+### 5.4 Presupuestos por Categoría y General (`DATABASE_VERSION = 5`)
+- Migración incremental SQLite `v4 → v5` sin `DROP TABLE`: nueva tabla `budgets` (`CategoryBudgetItem`) con índices por `uuid` y `category_name`.
+- Motor `BudgetAnalyticsUtils`: calcula monto planificado, consumido, restante, porcentaje, gasto diario disponible y sobregasto explícito; excluye ingresos y transferencias propias, evita doble conteo y separa gastos no presupuestados.
+- `BudgetManager` actualizado con alertas configurables al **80%** y **100%** (tanto para presupuesto general como por categoría), deduplicadas por mes (`last_alert_80_month` / `last_alert_100_month`).
+- `BackupManager` actualizado a `CURRENT_SCHEMA_VERSION = 5` para respaldar y restaurar atómicamente `budgets` manteniendo retrocompatibilidad con respaldos `v1`–`v4`.
+
+### 5.5 Análisis y Gráficos Nativos Offline
+- Nuevo componente `AnalyticsChartView` (sin dependencias externas, compatible API 21+ y tema oscuro) con modos **Ingresos vs Gastos** (barras agrupadas) y **Evolución de Saldo** (línea de flujo acumulado) para rangos **3M / 6M / 12M**.
+- Alternativa textual accesible y **Comparativa vs Mes Anterior** con manejo seguro de denominador cero.
+
+### 5.6 Exportación CSV UTF-8 Segura (`CsvExportUtils`)
+- Exportación vía Storage Access Framework (`ACTION_CREATE_DOCUMENT`, `text/csv`) y opción de compartir.
+- Columnas estables: `id,fecha,tipo,cuenta,categoria,concepto,monto_original,moneda,monto_base,moneda_base,tasa,origen`, BOM UTF-8 para Excel, fechas ISO (`yyyy-MM-dd`), escape RFC 4180 y mitigación de inyección de fórmulas (`=`, `+`, `-`, `@`, `\t`, `\r`).
+
+---
+
 ## [1.5.0-fase2] — 2026-12-01 (Rama `mejoras-chatgpt-fase1`)
 Implementación completa de **Fase 2: Cuentas, Transferencias, Tarjetas, Categorías/Subcategorías y Reglas Locales de Comercios** (Sección 4 de la especificación técnica):
 

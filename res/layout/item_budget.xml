@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_card"
+    android:orientation="vertical"
+    android:padding="12dp"
+    android:layout_marginBottom="8dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/tvBudgetCatName"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Categoría"
+            android:textColor="@color/argon_text_title"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvBudgetCatPercent"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="0%"
+            android:textColor="@color/argon_primary"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:layout_marginRight="8dp" />
+
+        <Button
+            android:id="@+id/btnEditBudgetCat"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:text="✎"
+            android:contentDescription="Editar presupuesto"
+            android:textSize="13sp"
+            android:textColor="@color/argon_primary"
+            android:background="@drawable/bg_badge"
+            android:layout_marginRight="4dp" />
+
+        <Button
+            android:id="@+id/btnDeleteBudgetCat"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:text="✕"
+            android:contentDescription="Eliminar presupuesto"
+            android:textSize="13sp"
+            android:textColor="@color/argon_danger"
+            android:background="@drawable/bg_badge" />
+    </LinearLayout>
+
+    <ProgressBar
+        android:id="@+id/pbBudgetCat"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="8dp"
+        android:layout_marginTop="8dp"
+        android:max="100"
+        android:progress="0" />
+
+    <TextView
+        android:id="@+id/tvBudgetCatAmounts"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Gastado: Q0.00 / Q0.00"
+        android:textColor="@color/argon_text_body"
+        android:textSize="12sp"
+        android:layout_marginTop="6dp" />
+
+    <TextView
+        android:id="@+id/tvBudgetCatDaily"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Disponible diario: Q0.00"
+        android:textColor="@color/argon_text_muted"
+        android:textSize="11sp"
+        android:layout_marginTop="2dp" />
+</LinearLayout>

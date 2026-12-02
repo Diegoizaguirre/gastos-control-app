@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_card"
+    android:orientation="vertical"
+    android:padding="14dp"
+    android:layout_marginBottom="10dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/tvGoalName"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Meta de ahorro"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvGoalPercent"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="0%"
+            android:textColor="@color/primary_dark"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <ProgressBar
+        android:id="@+id/pbGoalProgress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="10dp"
+        android:layout_marginTop="8dp"
+        android:max="100"
+        android:progress="0" />
+
+    <TextView
+        android:id="@+id/tvGoalAmounts"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Acumulado: Q0.00 / Q0.00"
+        android:textColor="@color/text_secondary"
+        android:textSize="12sp"
+        android:layout_marginTop="6dp" />
+
+    <TextView
+        android:id="@+id/tvGoalRequirement"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Sin fecha objetivo"
+        android:textColor="@color/text_muted"
+        android:textSize="11sp"
+        android:layout_marginTop="2dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="10dp">
+
+        <Button
+            android:id="@+id/btnGoalContribute"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="+ Aportar"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:textColor="@color/income_on_fill"
+            android:background="@drawable/bg_button_income"
+            android:layout_marginRight="6dp" />
+
+        <Button
+            android:id="@+id/btnGoalWithdraw"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="− Retirar"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:textColor="@color/primary_dark"
+            android:background="@drawable/bg_button_secondary"
+            android:layout_marginRight="6dp" />
+
+        <Button
+            android:id="@+id/btnGoalDelete"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:text="✕"
+            android:contentDescription="Archivar o eliminar meta"
+            android:textSize="13sp"
+            android:textColor="@color/expense_dark"
+            android:background="@drawable/bg_button_secondary" />
+    </LinearLayout>
+</LinearLayout>

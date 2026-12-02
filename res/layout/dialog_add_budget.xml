@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="18dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Categoría de gasto"
+            android:textColor="@color/argon_text_title"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/etBudgetCategoryName"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:hint="Ej. Alimentación, Transporte, Compras..."
+            android:inputType="textCapSentences"
+            android:textSize="14sp"
+            android:layout_marginTop="4dp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Monto mensual planificado (en moneda base)"
+            android:textColor="@color/argon_text_title"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:layout_marginTop="12dp" />
+
+        <EditText
+            android:id="@+id/etBudgetLimitAmount"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:hint="Ej. 1500.00"
+            android:inputType="numberDecimal"
+            android:textSize="14sp"
+            android:layout_marginTop="4dp" />
+
+        <CheckBox
+            android:id="@+id/cbBudgetAlert80"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Alertar al alcanzar 80% del presupuesto"
+            android:checked="true"
+            android:textSize="13sp"
+            android:layout_marginTop="10dp" />
+
+        <CheckBox
+            android:id="@+id/cbBudgetAlert100"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Alertar al alcanzar 100% (o sobregasto)"
+            android:checked="true"
+            android:textSize="13sp"
+            android:layout_marginTop="4dp" />
+    </LinearLayout>
+</ScrollView>

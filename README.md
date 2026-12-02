@@ -12,7 +12,9 @@ Para proteger tu versión estable previa mientras pruebas las mejoras de la espe
 | :--- | :--- | :--- |
 | **v1.3.0 (Estable previa)** | Rama `main` / `respaldo-v1.3.0` (Tag `v1.3.0-estable`) | `/home/izaguirre/Descargas/ControlDeGastos_v1.3.0_estable.apk` |
 | **v1.4.0 (Fase 1 Mejoras)** | Rama `mejoras-chatgpt-fase1` (Commit `767b12f`) | `/home/izaguirre/Descargas/ControlDeGastos_v1.4.0_fase1.apk` |
-| **v1.5.0 (Fase 2 Mejoras)** | Rama `mejoras-chatgpt-fase1` | `/home/izaguirre/Descargas/ControlDeGastos_v1.5.0_fase2.apk` |
+| **v1.5.0 (Fase 2 Mejoras)** | Rama `mejoras-chatgpt-fase1` (Commit `eff4860`) | `/home/izaguirre/Descargas/ControlDeGastos_v1.5.0_fase2.apk` |
+| **v1.6.0-fase3 (Fase 3 Mejoras)** | Rama `mejoras-chatgpt-fase1` | `/home/izaguirre/Descargas/ControlDeGastos_v1.6.0_fase3.apk` |
+| **v1.7.0-fase4 (Mascota + DESIGN v2 + Fase 4)** | Rama `mejoras-chatgpt-fase1` | `/home/izaguirre/Descargas/ControlDeGastos_v1.7.0_fase4.apk` *(compilar con `./build_apk.sh` en Linux)* |
 
 ### Cómo volver a la versión v1.3.0 si decides revertir:
 ```bash
@@ -21,6 +23,38 @@ git checkout main
 ./build_apk.sh
 ```
 *(Nota: Si instalaste v1.4.0 o v1.5.0 en tu teléfono, exporta primero un respaldo `.json` antes de desinstalar e instalar una versión con `versionCode` menor, ya que Android no permite hacer downgrade directo de base SQLite v4 → v2 sin reinstalar).*
+
+---
+
+## 🐾 Novedades de Mascota Financiera + Argon Pets (`DESIGN_v2.md`) + Fase 4 (`v1.7.0-fase4`)
+
+1. **Mascota Financiera (`FinancialPet.java` + `FinancialPetCore.java`):**
+   - Adopta a **Milo** (Perro), **Luna** (Gato) o **Nube** (Conejo) en Canvas vectorial 100 % offline con 4 etapas (`Bebé` 0, `Joven` 60, `Adulto` 180, `Experto` 360 XP), animaciones con respeto a movimiento reducido, tarjeta en **Inicio**, insignia en cabecera y pestaña propia **Mascota**.
+   - Recompensas exactas del parche original: `+1` ración por revisión diaria confirmada (incluso sin movimientos), `+3` extra cada 7 días consecutivos, `+5` al cerrar mes con ≥ 7 revisiones dentro del límite sin cambios de límite/moneda; alimentar consume 1 ración y suma `+10 XP` sin usar dinero real ni penalizar gastos.
+   - Persistido en `settings.financial_pet_v1`; al **Combinar** respaldos se conserva la mascota local si existe y al **Reemplazar** se adopta la del respaldo (o se conserva la local si el respaldo es antiguo).
+2. **Rediseño Visual Argon Pets (`DESIGN_v2.md`):**
+   - Paleta semántica moderna (`#7357E8`, `#35C98B`, `#F57078`, `#FFC857`), tarjetas redondeadas `20dp`, botones con relieve táctil de `4dp`, navegación inferior de 5 destinos (**Inicio | Movim. | Análisis | Mascota | Plan**) y avisos en [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+3. **Fase 4 — Metas de Ahorro, Calendario Financiero y Proyecciones 30/60/90d (`DATABASE_VERSION = 6`):**
+   - **Metas de ahorro** (`savings_goals`, `goal_contributions`): aportes y retiros atómicos sin alterar gastos globales, protección contra doble asignación de liquidez y cálculo de aporte mensual/diario requerido.
+   - **Calendario financiero:** pagos fijos, recordatorios y vencimientos de tarjeta con estados **PAGADO / PENDIENTE / VENCIDO**.
+   - **Proyección 30 / 60 / 90 días + Escenarios What-If:** excluye recurrencias ya pagadas, detecta fecha de primer déficit, muestra supuestos explícitos y ofrece alertas configurables con privacidad de montos en pantalla bloqueada por defecto.
+   - Respaldos actualizados a `schema_version: 6` (retrocompatibles con `v1`–`v5`).
+
+---
+
+## 📊 Novedades de Fase 3 (`v1.6.0-fase3` — Dashboard, Presupuestos, Análisis y Exportación CSV)
+
+1. **Navegación Inferior (5 destinos) y Tema Oscuro:**
+   - Barra inferior fija con **Inicio**, **Movimientos**, **Cuentas**, **Análisis** y **Planificación**, y accesos rápidos a **Respaldo/CSV** y **Ajustes** en el encabezado.
+   - Interruptor de **Tema oscuro** en Ajustes con contraste adaptado.
+2. **Dashboard y Presupuestos por Categoría (`CategoryBudgetItem`, `BudgetAnalyticsUtils`):**
+   - Ahorro neto, tasa de ahorro (`No disponible` cuando ingresos = 0), **gasto diario disponible** (`restante / días incl. hoy`), advertencia explícita de sobregasto y tarjeta de próximos pagos.
+   - Migración SQLite `v4 → v5` (`budgets`) + alertas configurables al **80% y 100%** sin duplicados por mes (general y por categoría), respaldadas en JSON `schema_version: 5`.
+3. **Movimientos con Búsqueda, Filtros y Deshacer (`TransactionFilterUtils`):**
+   - Búsqueda instantánea, filtros por período/tipo/cuenta/origen/moneda, ordenamiento configurable y barra **↶ Deshacer** al eliminar movimientos.
+4. **Análisis Visual Offline (`AnalyticsChartView`) y Exportación CSV Segura (`CsvExportUtils`):**
+   - Gráfico nativo (3M / 6M / 12M) de **Ingresos vs Gastos** y **Evolución de Saldo** con resumen textual y comparativa vs mes anterior.
+   - Exportación **CSV UTF-8** (con BOM para Excel, fechas ISO, escape RFC 4180 y mitigación de inyección de fórmulas `=`, `+`, `-`, `@`).
 
 ---
 
