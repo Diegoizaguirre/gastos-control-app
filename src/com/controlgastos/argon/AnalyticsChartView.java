@@ -52,17 +52,12 @@ public class AnalyticsChartView extends View {
     }
 
     private void init() {
-        incomePaint.setColor(Color.parseColor("#35C98B"));
         incomePaint.setStyle(Paint.Style.FILL);
-
-        expensePaint.setColor(Color.parseColor("#F57078"));
         expensePaint.setStyle(Paint.Style.FILL);
 
-        linePaint.setColor(Color.parseColor("#7357E8"));
         linePaint.setStyle(Paint.Style.STROKE);
         linePaint.setStrokeWidth(dp(2.5f));
 
-        dotPaint.setColor(Color.parseColor("#56B9EF"));
         dotPaint.setStyle(Paint.Style.FILL);
 
         gridPaint.setStyle(Paint.Style.STROKE);
@@ -70,6 +65,9 @@ public class AnalyticsChartView extends View {
 
         textPaint.setTextSize(sp(10f));
         textPaint.setTextAlign(Paint.Align.CENTER);
+
+        setFocusable(true);
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
         applyThemeColors();
     }
 
@@ -80,15 +78,34 @@ public class AnalyticsChartView extends View {
     }
 
     private void applyThemeColors() {
-        gridPaint.setColor(darkMode ? Color.parseColor("#2D3548") : Color.parseColor("#E6E2EF"));
-        textPaint.setColor(darkMode ? Color.parseColor("#A0AEC0") : Color.parseColor("#53556B"));
-        linePaint.setColor(darkMode ? Color.parseColor("#A78BFA") : Color.parseColor("#7357E8"));
+        // Phase 7 WCAG 2.1 verified Light / Dark palette tokens
+        incomePaint.setColor(darkMode ? Color.parseColor("#51D9A2") : Color.parseColor("#16835D"));
+        expensePaint.setColor(darkMode ? Color.parseColor("#FF8294") : Color.parseColor("#C53D52"));
+        linePaint.setColor(darkMode ? Color.parseColor("#A995FF") : Color.parseColor("#7357E8"));
+        dotPaint.setColor(darkMode ? Color.parseColor("#91B8FF") : Color.parseColor("#3975D5"));
+        gridPaint.setColor(darkMode ? Color.parseColor("#282D40") : Color.parseColor("#E2E0F0"));
+        textPaint.setColor(darkMode ? Color.parseColor("#AAB0C4") : Color.parseColor("#62697D"));
     }
 
     public void setData(List<BudgetAnalyticsUtils.MonthlyTrendPoint> data, int chartMode) {
         this.points = (data == null) ? new ArrayList<BudgetAnalyticsUtils.MonthlyTrendPoint>() : new ArrayList<>(data);
         this.mode = chartMode;
+        updateAccessibleSummary();
         invalidate();
+    }
+
+    private void updateAccessibleSummary() {
+        if (points == null || points.isEmpty()) {
+            setContentDescription("Gráfica financiera vacía. Sin datos en el período seleccionado.");
+            return;
+        }
+        String modeLabel = (mode == MODE_BALANCE_LINE)
+                ? "Línea de evolución acumulada"
+                : "Barras mensuales de ingresos y gastos";
+        BudgetAnalyticsUtils.MonthlyTrendPoint first = points.get(0);
+        BudgetAnalyticsUtils.MonthlyTrendPoint last = points.get(points.size() - 1);
+        setContentDescription(modeLabel + " de " + points.size() + " meses ("
+                + first.monthYear + " a " + last.monthYear + "). Consulta el resumen textual debajo de la gráfica.");
     }
 
     @Override
@@ -100,11 +117,17 @@ public class AnalyticsChartView extends View {
 
         float padLeft = dp(12);
         float padRight = dp(12);
-        float padTop = dp(14);
+        float padTop = dp(24);
         float padBottom = dp(26);
         float chartW = w - padLeft - padRight;
         float chartH = h - padTop - padBottom;
         if (chartW <= 0 || chartH <= 0) return;
+
+        // Compact non-color-only legend at top
+        String legend = (mode == MODE_BALANCE_LINE)
+                ? "● Evolución acumulada (flujo neto)"
+                : "▲ Izquierda: Ingresos    ▼ Derecha: Gastos";
+        canvas.drawText(legend, w / 2f, dp(13), textPaint);
 
         // Horizontal grid lines
         for (int i = 0; i <= 3; i++) {

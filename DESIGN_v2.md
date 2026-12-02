@@ -374,3 +374,41 @@ Mantener este `DESIGN.md` v2 como fuente de referencia visual para futuras funci
 ### Prompt breve para iniciar en Antigravity
 
 > Lee DESIGN.md v2 completo y revisa mascota_financiera.patch o la implementación existente de FinancialPet.java. Sigue la prioridad y el procedimiento de la sección 0: no dupliques el módulo de mascotas, conserva sus raciones, XP, cuatro etapas, nombres y persistencia. Implementa la identidad visual y navegación de la guía por fases autorizadas, manteniendo Java/XML, funcionamiento offline, datos y firma. Compila y prueba las fases ejecutadas con build_apk.sh si el entorno lo permite. Informa conflictos, pruebas reales, recursos y funcionalidades pendientes. Si falta el parche y FinancialPet no existe, no inventes la implementación; continúa solo con tareas visuales independientes autorizadas.
+
+---
+
+## 12. Actualización Fase 7 — Identidad Argon Consolidada, Icono Argon Atomic y Accesibilidad (`v2.2.0`)
+
+### 12.1 Paleta Consolidada y Auditoría WCAG 2.1 (`ContrastUtils.java`)
+Todos los pares de color en `res/values/colors.xml` y `res/values-night/colors.xml` fueron validados programáticamente en `tests/Phase7TestSuite.java`:
+
+| Rol | Claro | Oscuro | Contraste verificado |
+|---|---|---|---|
+| Primario | `#7357E8` | `#A995FF` | Blanco/`#7357E8` = `4.93:1` (AA); `#A995FF`/`#1C2030` = `6.49:1` (AA) |
+| Primario profundo | `#5540B8` | `#A995FF` | Blanco/`#5540B8` = `7.47:1` (AAA); `#5540B8`/`#EDE9FE` = `6.29:1` (AA) |
+| Fondo | `#F7F7FC` | `#10121C` | — |
+| Superficie | `#FFFFFF` | `#1C2030` | — |
+| Superficie secundaria | `#EDE9FE` | `#282D40` | — |
+| Texto principal | `#20243A` | `#F1F2FA` | `15.27:1` (claro) / `14.49:1` (oscuro) |
+| Texto secundario | `#62697D` | `#AAB0C4` | `5.47:1` en `#FFFFFF`, `4.61:1` en `#EDE9FE` / `7.48:1` oscuro |
+| Ingreso | `#16835D` | `#51D9A2` | `4.73:1` (claro sobre blanco y texto blanco) / `9.08:1` (oscuro) |
+| Gasto | `#C53D52` | `#FF8294` | `5.04:1` (claro sobre blanco y texto blanco) / `6.83:1` (oscuro) |
+| Recompensa | `#F4B740` | `#F4B740` | Texto oscuro `#20243A` sobre ámbar = `8.51:1` (AAA; nunca texto blanco) |
+| Información | `#3975D5` (gráficos) / `#2B5DB0` (texto) | `#91B8FF` | `#3975D5` = `4.49:1` (gráficos ≥ 3.0); `#2B5DB0` = `6.49:1` (texto AA); `#91B8FF` = `8.09:1` |
+
+### 12.2 Icono de Launcher — Argon Atomic
+- **Capas vectoriales API 21+ (`108×108 dp`, zona segura `66×66 dp`):** `res/drawable/ic_launcher_argon_background.xml`, `ic_launcher_argon_foreground.xml`, `ic_launcher_argon_monochrome.xml` e `ic_launcher_argon.xml`.
+- **Densidades PNG (4× supersampling, sin esquinas blancas):** `res/mipmap-mdpi/ic_launcher_argon.png` (48), `hdpi` (72), `xhdpi` (96), `xxhdpi` (144), `xxxhdpi` (192) y `assets/store/ic_launcher_argon_512.png` (512×512).
+- **Adaptativo v26/v33:** Plantillas listas en `assets/adaptive_icon_v26/` y `assets/adaptive_icon_v33/` para mover a `res/mipmap-anydpi-v26/` y `v33/` cuando el entorno actualice `compileSdk` desde `android-23` a `>= 26/33`.
+
+### 12.3 Mapa de Navegación de 5 Destinos (Fase 7)
+1. **Inicio:** Patrimonio neto, liquidez vs deuda de tarjetas, ingresos/gastos/ahorro del mes, presupuesto diario disponible, acciones rápidas (Gasto/Ingreso/Transferencia), mascota compacta, próximos pagos, bandeja de revisión y últimos movimientos (con edición y borrado).
+2. **Movim.:** Búsqueda con debounce, filtros por tipo/cuenta/moneda/orden, agrupación por fecha con totales diarios, paginación incremental (`Cargar más`), edición de movimientos/transferencias y borrado con Deshacer.
+3. **Análisis:** Gráfica nativa accesible `AnalyticsChartView`, comparativa mensual normalizada, estadísticas diarias (días 0, σ/s, MA7/MA30), detección Tukey IQR + sugerencias locales y desglose por categorías.
+4. **Plan:** Proyecciones 30/60/90d + escenarios temporales, metas de ahorro sin doble conteo, calendario financiero, presupuestos por categoría, fijos recurrentes y recordatorios.
+5. **Perfil:** Hub unificado con acceso directo a **Mascota Financiera**, **Cuentas y Tarjetas** y **Respaldo/Restauración/CSV**, además de Tema Oscuro, Formato numérico de formularios (Punto/Coma), alertas/privacidad, detector Wallet/Transporte/Compras, monedas y reglas de comercios.
+
+### 12.4 Hoja de Ruta Futura (No Implementada en v2.2.0)
+- **Fase 8 (`v2.3.0`):** Idempotencia avanzada de eventos de mascota, animaciones locales adicionales y opción de ocultar/desactivar mascota.
+- **Fase 9 (`v2.4.0`):** Exportación/importación en proveedores nube vía SAF (`.argonbackup` cifrado, aún sin `INTERNET`) y opción futura Google Drive/OAuth con consentimiento explícito.
+- **Fase 10 (`v3.0.0`):** Predicciones explicables locales, detección de suscripciones/recurrencias, gastos hormiga, widgets, importación CSV con vista previa y bloqueo biométrico opcional.

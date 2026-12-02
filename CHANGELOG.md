@@ -1,5 +1,59 @@
 # Changelog — Control de Gastos Argon
 
+## [2.2.0] — 2026-12-02 (Rama `fases-6-7-argon-v2.2`, `versionCode=12`)
+Implementación completa de **Fase 7: Identidad Visual Argon, Icono Argon Atomic y Experiencia/Accesibilidad** (Sección 4 de `ARGON_IMPLEMENTACION_IDE.md`):
+
+### 7.1 Sistema Visual Argon Consolidado y Validación WCAG 2.1 (`ContrastUtils`, `colors.xml`, `values-night/colors.xml`)
+- Nuevo motor puro `ContrastUtils.java` para auditar automáticamente contraste WCAG 2.1 (`>= 4.5:1` texto normal, `>= 3.0:1` texto grande y gráficos).
+- Paleta clara consolidada en `res/values/colors.xml` (`#7357E8`, `#5540B8`, `#F7F7FC`, `#FFFFFF`, `#EDE9FE`, `#20243A`, `#62697D`, `#16835D`, `#C53D52`, `#F4B740` con texto oscuro `#20243A` a `8.51:1`, y `#3975D5` para gráficos + `#2B5DB0` para texto informativo normal a `6.49:1` tras detectar que `#3975D5` sobre `#FFFFFF` marcaba `4.49:1`).
+- Nueva variante nocturna `res/values-night/colors.xml` (`#10121C`, `#1C2030`, `#282D40`, `#F1F2FA`, `#AAB0C4`, `#A995FF`, `#51D9A2`, `#FF8294`, `#91B8FF`) conservando todos los alias `argon_*`.
+- Espaciado `4/8/12/16/24dp` (`dimens.xml`), radios `20dp`/`16dp`, objetivo táctil mínimo `48dp` (`styles.xml`, barra de navegación, acciones de fila en `item_transaction.xml` y formularios) y actualización de `AnalyticsChartView` con leyenda no dependiente solo del color y resumen TalkBack dinámico.
+
+### 7.2 Nuevo Icono de Launcher: Argon Atomic
+- Recreación vectorial original (sin esquinas blancas ni texto, centrado dentro de la zona segura de `66×66 dp` sobre lienzo `108×108 dp`):
+  - `res/drawable/ic_launcher_argon_background.xml` (fondo opaco violeta/índigo completo)
+  - `res/drawable/ic_launcher_argon_foreground.xml` ("A" geométrica blanca, órbita lavanda, punto electrón y 3 barras ascendentes verde menta `#51D9A2`)
+  - `res/drawable/ic_launcher_argon_monochrome.xml` (capa monocromática para Android 13+)
+  - Plantillas listas para activar cuando se actualice `compileSdk >= 26/33`: `assets/adaptive_icon_v26/ic_launcher_argon.xml` y `assets/adaptive_icon_v33/ic_launcher_argon.xml`.
+- Generación antialiasing (4× supersampling) de todas las densidades mipmap (`mdpi` 48px, `hdpi` 72px, `xhdpi` 96px, `xxhdpi` 144px, `xxxhdpi` 192px) y versión de publicación `assets/store/ic_launcher_argon_512.png` (512×512 px).
+- `AndroidManifest.xml` actualizado a `android:icon="@mipmap/ic_launcher_argon"`, `versionCode="12"`, `versionName="2.2.0"`, manteniendo `minSdkVersion=21`, `targetSdkVersion=33`, `allowBackup=false`, sin permiso `INTERNET` y misma firma de actualización.
+- *Nota transparente:* El archivo raster opcional `a_clean_high_resolution_app_icon_on_a_white_canva.png` no estuvo presente en el entorno local, por lo que las capas vectoriales y PNGs se diseñaron fielmente a partir de la especificación técnica de la Sección 4.
+
+### 7.3 Navegación de 5 Destinos, Edición de Movimientos y Accesibilidad
+- Barra de navegación inferior consolidada en los 5 destinos de Fase 7: **Inicio | Movim. | Análisis | Plan | Perfil**, preservando acceso directo a todas las funciones previas (**Perfil** integra tarjeta de acceso rápido a **Mascota Financiera**, **Cuentas y Tarjetas** y **Respaldo/CSV**, además de preferencias, convención decimal, tema oscuro, Wallet, monedas y reglas de comercios).
+- **Edición de movimientos regulares** (`showEditTransactionDialog` + `DatabaseHelper.updateTransaction`) habilitada en **Inicio** y **Movimientos** junto a la edición de transferencias vinculadas, respetando la convención decimal configurada y conservando UUID/fecha histórica.
+- Navegación **Atrás coherente** (`onBackPressed`) y preservación de pestaña activa, calendarios, búsqueda, filtros, paginación y horizonte de proyección ante rotación/recreación (`onSaveInstanceState`).
+- Botones flexibles (`wrap_content` + `minHeight="48dp"`) para fuentes grandes hasta 200%, descripciones TalkBack (`contentDescription`) en botones iconográficos y verificación de reducción de animaciones (`ANIMATOR_DURATION_SCALE`).
+- Nueva suite `tests/Phase7TestSuite.java`: **67 pruebas exitosas, 0 fallidas** (total acumulado: **339 pruebas unitarias JVM**).
+
+---
+
+## [2.1.0] — 2026-12-02 (Rama `fases-6-7-argon-v2.2`, `versionCode=11`)
+Implementación completa de **Fase 6: Estabilidad, Seguridad, Arquitectura Modular y Rendimiento** (Sección 3 de `ARGON_IMPLEMENTACION_IDE.md`):
+
+### P0: Integridad Monetaria, Restauración Atómica y Criptografía v2
+- **Convención decimal explícita (`MoneyUtils`):** nuevo `DecimalConvention` (`DOT_DECIMAL` / `COMMA_DECIMAL`), parser estricto `parseDecimalStrict(raw, conv)` / `parseForm*` con ejemplos de formato en formularios y selector configurable en **Perfil → Formato numérico en formularios**. Rechaza entradas ambiguas (`0,500` bajo punto decimal o `0.500` bajo coma decimal), separadores mixtos, espacios internos, precisión excesiva sobre la escala de moneda, valores positivos que se conviertan en cero y desbordamientos; sin alterar datos históricos almacenados ni CSV antiguos.
+- **Snapshots pre-restauración atómicos (`AtomicSnapshotStore` + `BackupManager`):** `savePreRestoreSnapshot` ya nunca silencia errores; escribe a archivo temporal con `flush()` + `fd.sync()`, verifica byte-a-byte y estructuralmente antes de reemplazar atómicamente, mantiene retención acotada de **máximo 3 copias privadas locales (sin cifrar)** con opción de borrado manual en UI, y aborta la restauración antes de abrir la transacción SQLite si el snapshot falla.
+- **Cifrado de respaldos v2 (`BackupCrypto`):** exige mínimo **12 caracteres** y **150,000 iteraciones PBKDF2-HMAC-SHA256** (`crypto_version=2`) para nuevos respaldos cifrados AES-256-GCM, con límites estrictos anti-DoS sobre iteraciones (`10,000..600,000`) y tamaño (`20 MB`) al importar archivos no confiables; conserva 100% compatibilidad de lectura con respaldos v1 existentes.
+- **Compilación reproducible sin secretos (`build_apk.sh`, `run_tests.sh`, `.gitignore`):** eliminadas rutas personales absolutas y contraseñas literales del repositorio; resolución parametrizable mediante variables de entorno, `local.properties` y `signing.properties` (ignorados por Git, con plantillas `*.example`) y fallback seguro a APK `DEBUG` etiquetado si falta la firma release.
+
+### P1: Extracción Modular por Dominios, Concurrencia y Paginación
+- Nuevos paquetes modulares manteniendo clases puente existentes sin migración destructiva:
+  - `data/`: `FinanceRepository`, `SqliteFinanceRepository`
+  - `domain/`: `DashboardSnapshot`, `TransactionsPageSnapshot`
+  - `presentation/`: `DomainInvalidationBus` (invalidación selectiva por dominio y coalescing reemplazando cascadas globales de `refreshAllData()`), `AsyncTaskDispatcher` (pool de lectura + cola serializada de escritura anti doble-toque + cancelación por generación en cambio de pestaña y `onDestroy()`), `DashboardController`, `TransactionsController`
+  - `backup/`: `BackupCoordinator` (cifrado, descifrado/validación, restauración atómica, reversión y exportación CSV fuera del hilo principal)
+- **Movimientos paginados y agrupados por fecha:** carga incremental (`DEFAULT_PAGE_SIZE = 50` + botón `"Cargar más"`), encabezados diarios con totales del día y búsqueda con debounce (180 ms).
+- **Analítica unificada en segundo plano:** una sola lectura SQLite compartida para tendencia y métricas Fase 5 fuera del hilo UI.
+- Nueva suite `tests/Phase6TestSuite.java` con pruebas unitarias + benchmark sintético (`100`, `1,000`, `10,000` movimientos): **66 pruebas exitosas, 0 fallidas**.
+
+---
+
+## [2.0.1] — 2026-12-02 (Rama `mejoras-chatgpt-fase1`, Tag `v2.0.1-fase5`, `versionCode=10`)
+- Corrección de cierre inesperado al abrir en dispositivo real tras actualizar desde versiones anteriores: `DatabaseHelper.onUpgrade()` ya no ejecuta `createIndexes(db)` antes de crear las tablas `budgets` y `savings_goals`, y `AndroidManifest.xml` corrige la referencia de icono de aplicación.
+
+---
+
 ## [2.0.0] — 2026-12-02 (Rama `mejoras-chatgpt-fase1`)
 Implementación completa de **Fase 5: Analítica Financiera Local 100% Offline** (Sección 7 de la especificación técnica):
 
@@ -161,3 +215,21 @@ Implementación completa de **Fase 1: Estabilidad y Seguridad de Datos** (puntos
 ## [1.1.0] — 2026-11-30
 - Botón para adelantar gastos e ingresos fijos mensuales.
 - Respaldo JSON, agrupación por categorías y captura Google Wallet.
+
+---
+
+## Hoja de Ruta Planificada (NO implementada todavía)
+
+Documentada según `ARGON_IMPLEMENTACION_IDE.md` (Secciones 5–7) para futuras iteraciones aprobadas:
+
+### Fase 8 — Evolución de Mascota Financiera (`v2.3.0` futura)
+- Conservar motor existente `FinancialPetCore` y especies Milo, Luna y Nube sin reiniciar XP/alimento ni penalizar gastos/pausas.
+- Eventos de recompensa idempotentes con clave única por tipo/período/entidad y transacción conjunta.
+- Animaciones locales ligeras adicionales (`idle`, `alimentar`, `subir nivel`) y opción explícita para desactivar la mascota.
+
+### Fase 9 — Respaldos en Nube Optativos (`v2.4.0` futura)
+- **Iteración 1 (offline sin `INTERNET`):** Storage Access Framework (`ACTION_CREATE_DOCUMENT` / `ACTION_OPEN_DOCUMENT`) sobre proveedores instalados usando únicamente respaldos cifrados `.argonbackup` y confirmación de lectura previa.
+- **Iteración 2 (opcional con consentimiento explícito):** Google Drive API/OAuth en espacio privado de la app, `WorkManager` con política Wi-Fi y retención de 7 copias cifradas; sin guardar contraseñas en claro ni sincronización multi-dispositivo automática.
+
+### Fase 10 — Inteligencia Local Avanzada (`v3.0.0` futura)
+- Predicciones explicables de flujo de caja con incertidumbre visible, detección de recurrencias y suscripciones, resumen de gastos hormiga, widgets, calendario financiero ampliado, importación CSV con vista previa/deduplicación y bloqueo biométrico opcional 100% local.

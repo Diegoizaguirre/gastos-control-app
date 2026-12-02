@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Argon Atomic Adaptive Background Layer (108x108dp full-bleed opaque violet/indigo, API 21+ compatible) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Full-bleed opaque indigo-violet base (zero white corners or pre-clipped edges) -->
+    <path
+        android:fillColor="#4733A6"
+        android:pathData="M0,0 H108 V108 H0 Z" />
+
+    <!-- Soft diagonal violet luminosity band -->
+    <path
+        android:fillColor="#5B44C8"
+        android:pathData="M0,0 H108 V68 Q68,86 0,56 Z" />
+
+    <!-- Subtle radial upper-left glow for depth at larger sizes -->
+    <path
+        android:fillColor="#7357E8"
+        android:fillAlpha="0.55"
+        android:pathData="M0,0 H82 Q52,48 0,48 Z" />
+
+    <!-- Deep indigo lower-right grounding tone -->
+    <path
+        android:fillColor="#33227D"
+        android:fillAlpha="0.48"
+        android:pathData="M108,108 H22 Q68,78 108,44 Z" />
+</vector>

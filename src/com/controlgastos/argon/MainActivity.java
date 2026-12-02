@@ -84,12 +84,14 @@ public class MainActivity extends Activity {
     private FinancialPet financialPet;
 
     private int activeTabIndex = 0;
+    private int previousTabIndex = 0;
     private int historyPageLimit = TransactionsPageSnapshot.DEFAULT_PAGE_SIZE;
     private Runnable historySearchDebounceRunnable = null;
 
-    // Navigation & Theme Views (Phase 3 + DESIGN_v2.md + Pet)
+    // Navigation & Theme Views (Phase 3 + DESIGN_v2.md + Phase 7 5-destination navigation)
     private LinearLayout rootMainLayout, llBottomNavBar, llPetTabContent;
     private Button tabDashboard, tabAccounts, tabHistory, tabCategories, tabRecurring, tabBackup, tabSettings, tabPet, btnHeaderPetBadge;
+    private Button btnProfileOpenAccounts, btnProfileOpenBackup;
     private View viewTabDashboard, viewTabAccounts, viewTabHistory, viewTabCategories, viewTabRecurring, viewTabBackup, viewTabSettings, viewTabPet;
 
     // Dashboard Views
@@ -287,12 +289,78 @@ public class MainActivity extends Activity {
 
         invalidationBus.invalidateAll();
 
+        // Phase 7: Restore UI navigation, filter, calendar, chart & pagination state across rotation/recreation
+        if (savedInstanceState != null) {
+            long histMillis = savedInstanceState.getLong("state_hist_cal", 0L);
+            if (histMillis > 0L) currentSelectedCal.setTimeInMillis(histMillis);
+            long catMillis = savedInstanceState.getLong("state_cat_cal", 0L);
+            if (catMillis > 0L) catSelectedCal.setTimeInMillis(catMillis);
+            currentFilterType = savedInstanceState.getString("state_hist_filter", "ALL");
+            historyPageLimit = savedInstanceState.getInt("state_hist_page_limit", TransactionsPageSnapshot.DEFAULT_PAGE_SIZE);
+            catFilterByMonth = savedInstanceState.getBoolean("state_cat_by_month", true);
+            catCurrentType = savedInstanceState.getString("state_cat_type", Transaction.TYPE_EXPENSE);
+            analyticsMonthRange = savedInstanceState.getInt("state_analytics_range", 6);
+            analyticsChartMode = savedInstanceState.getInt("state_analytics_mode", AnalyticsChartView.MODE_INCOME_EXPENSE);
+            projectionHorizonDays = savedInstanceState.getInt("state_proj_horizon", 30);
+            previousTabIndex = savedInstanceState.getInt("state_prev_tab", 0);
+            String savedSearch = savedInstanceState.getString("state_hist_search", "");
+            if (etHistorySearch != null && savedSearch != null && !savedSearch.isEmpty()) {
+                etHistorySearch.setText(savedSearch);
+            }
+            int restoredTab = savedInstanceState.getInt("state_active_tab", 0);
+            if (restoredTab != 0) {
+                switchTab(restoredTab);
+            }
+        }
+
         // First-run initial currency prompt ONLY for brand-new installations (existing upgraded users keep their setup)
         if ("0".equals(db.getSetting("initial_currency_configured", "1"))) {
             showInitialCurrencySetupDialog();
         }
 
         handleIncomingIntent(getIntent());
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt("state_active_tab", activeTabIndex);
+        outState.putInt("state_prev_tab", previousTabIndex);
+        if (currentSelectedCal != null) outState.putLong("state_hist_cal", currentSelectedCal.getTimeInMillis());
+        if (catSelectedCal != null) outState.putLong("state_cat_cal", catSelectedCal.getTimeInMillis());
+        outState.putString("state_hist_filter", currentFilterType);
+        outState.putInt("state_hist_page_limit", historyPageLimit);
+        outState.putBoolean("state_cat_by_month", catFilterByMonth);
+        outState.putString("state_cat_type", catCurrentType);
+        outState.putInt("state_analytics_range", analyticsMonthRange);
+        outState.putInt("state_analytics_mode", analyticsChartMode);
+        outState.putInt("state_proj_horizon", projectionHorizonDays);
+        if (etHistorySearch != null) {
+            outState.putString("state_hist_search", etHistorySearch.getText().toString());
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        // Coherent Phase 7 back navigation: sub-screens opened from Perfil return to Perfil; other tabs return to Inicio
+        if ((activeTabIndex == 4 || activeTabIndex == 6 || activeTabIndex == 7) && previousTabIndex == 5) {
+            switchTab(5);
+            return;
+        }
+        if (activeTabIndex != 0) {
+            switchTab(0);
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    private boolean isReducedMotionEnabled() {
+        try {
+            float scale = Settings.Global.getFloat(getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1.0f);
+            return scale == 0.0f;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     @Override
@@ -487,6 +555,8 @@ public class MainActivity extends Activity {
         llBottomNavBar = (LinearLayout) findViewById(R.id.llBottomNavBar);
         tabPet = (Button) findViewById(R.id.tabPet);
         btnHeaderPetBadge = (Button) findViewById(R.id.btnHeaderPetBadge);
+        btnProfileOpenAccounts = (Button) findViewById(R.id.btnProfileOpenAccounts);
+        btnProfileOpenBackup = (Button) findViewById(R.id.btnProfileOpenBackup);
         viewTabPet = findViewById(R.id.viewTabPet);
         llPetTabContent = (LinearLayout) findViewById(R.id.llPetTabContent);
 
@@ -574,6 +644,12 @@ public class MainActivity extends Activity {
         if (btnHeaderPetBadge != null) {
             btnHeaderPetBadge.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { switchTab(7); } });
         }
+        if (btnProfileOpenAccounts != null) {
+            btnProfileOpenAccounts.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { switchTab(6); } });
+        }
+        if (btnProfileOpenBackup != null) {
+            btnProfileOpenBackup.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { switchTab(4); } });
+        }
     }
 
     private DomainInvalidationBus.Domain domainForTab(int index) {
@@ -593,16 +669,18 @@ public class MainActivity extends Activity {
     private void switchTab(int index) {
         // Cancel stale off-thread loads when leaving a screen (Phase 6 — P1)
         if (activeTabIndex != index) {
+            previousTabIndex = activeTabIndex;
             if (activeTabIndex == 0 && dashboardController != null) dashboardController.cancelPendingLoads();
             if (activeTabIndex == 1 && transactionsController != null) transactionsController.cancelPendingLoads();
             if (activeTabIndex == 2 && taskDispatcher != null) taskDispatcher.cancelPending("analytics_trend");
         }
         activeTabIndex = index;
 
+        boolean dark = db != null && db.isDarkModeEnabled();
         int activeBg = R.drawable.bg_button_primary;
         int inactiveBg = R.drawable.bg_button_secondary;
         int activeText = Color.WHITE;
-        int inactiveText = Color.parseColor("#5540B8");
+        int inactiveText = dark ? Color.parseColor("#5540B8") : Color.parseColor("#5540B8");
 
         tabDashboard.setBackgroundResource(index == 0 ? activeBg : inactiveBg);
         tabDashboard.setTextColor(index == 0 ? activeText : inactiveText);
@@ -616,12 +694,10 @@ public class MainActivity extends Activity {
         tabRecurring.setTextColor(index == 3 ? activeText : inactiveText);
         tabBackup.setBackgroundResource(index == 4 ? activeBg : inactiveBg);
         tabBackup.setTextColor(index == 4 ? activeText : inactiveText);
-        tabSettings.setBackgroundResource(index == 5 ? activeBg : inactiveBg);
-        tabSettings.setTextColor(index == 5 ? activeText : inactiveText);
-        if (tabPet != null) {
-            tabPet.setBackgroundResource(index == 7 ? activeBg : inactiveBg);
-            tabPet.setTextColor(index == 7 ? activeText : inactiveText);
-        }
+        // Highlight Perfil bottom-bar item for Perfil (5) as well as its sub-hubs (4, 6, 7)
+        boolean isPerfilGroup = (index == 5 || index == 4 || index == 6 || index == 7);
+        tabSettings.setBackgroundResource(isPerfilGroup ? activeBg : inactiveBg);
+        tabSettings.setTextColor(isPerfilGroup ? activeText : inactiveText);
 
         viewTabDashboard.setVisibility(index == 0 ? View.VISIBLE : View.GONE);
         viewTabAccounts.setVisibility(index == 6 ? View.VISIBLE : View.GONE);
@@ -1601,7 +1677,7 @@ public class MainActivity extends Activity {
                 : "TOTAL DE INGRESOS POR CATEGORÍA (" + defCur.code + ")");
         tvCatBannerSub.setText(summaries.size() + " categorías • " + totalItems + " movimientos agrupados");
         tvCatGrandTotal.setText((isExpense ? "-" : "+") + MoneyUtils.formatMoney(grandTotalMinor, defCur.scale, defCur.symbol));
-        tvCatGrandTotal.setTextColor(Color.parseColor(isExpense ? "#F5365C" : "#2DCE89"));
+        tvCatGrandTotal.setTextColor(Color.parseColor(isExpense ? "#C53D52" : "#16835D"));
 
         llCategoriesList.removeAllViews();
         if (summaries.isEmpty()) {
@@ -1610,7 +1686,7 @@ public class MainActivity extends Activity {
                     ? "No hay gastos registrados en este periodo."
                     : "No hay ingresos registrados en este periodo.");
             emptyTv.setPadding(30, 40, 30, 40);
-            emptyTv.setTextColor(Color.parseColor("#8898AA"));
+            emptyTv.setTextColor(Color.parseColor("#62697D"));
             emptyTv.setGravity(android.view.Gravity.CENTER);
             llCategoriesList.addView(emptyTv);
             return;
@@ -2179,16 +2255,19 @@ public class MainActivity extends Activity {
 
         if (isTransfer) {
             tvIcon.setText("⇄");
+            tvIcon.setContentDescription(isTransferOut ? "Transferencia de salida" : "Transferencia de entrada");
             tvIcon.setBackgroundResource(R.drawable.bg_button_primary);
-            tvAmount.setTextColor(Color.parseColor(isTransferOut ? "#5E72E4" : "#11CDEF"));
+            tvAmount.setTextColor(Color.parseColor(isTransferOut ? "#5540B8" : "#2B5DB0"));
         } else if (isExpense) {
             tvIcon.setText("▼");
+            tvIcon.setContentDescription("Gasto");
             tvIcon.setBackgroundResource(R.drawable.bg_button_expense);
-            tvAmount.setTextColor(Color.parseColor("#F5365C"));
+            tvAmount.setTextColor(Color.parseColor("#C53D52"));
         } else {
             tvIcon.setText("▲");
+            tvIcon.setContentDescription("Ingreso");
             tvIcon.setBackgroundResource(R.drawable.bg_button_income);
-            tvAmount.setTextColor(Color.parseColor("#2DCE89"));
+            tvAmount.setTextColor(Color.parseColor("#16835D"));
         }
 
         if (tvConverted != null) {
@@ -2223,18 +2302,24 @@ public class MainActivity extends Activity {
 
         final boolean hasLinkedTransfer = (t.transferId != null && t.transferId > 0);
         if (btnEdit != null) {
-            if (hasLinkedTransfer) {
-                btnEdit.setVisibility(View.VISIBLE);
-                btnEdit.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
+            btnEdit.setVisibility(View.VISIBLE);
+            btnEdit.setContentDescription(hasLinkedTransfer
+                    ? "Editar transferencia " + (t.description != null ? t.description : "")
+                    : "Editar movimiento " + (t.description != null ? t.description : ""));
+            btnEdit.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (hasLinkedTransfer) {
                         showTransferDialog(t.transferId, null);
+                    } else {
+                        showEditTransactionDialog(t);
                     }
-                });
-            } else {
-                btnEdit.setVisibility(View.GONE);
-            }
+                }
+            });
         }
+        btnDelete.setContentDescription(hasLinkedTransfer
+                ? "Anular transferencia " + (t.description != null ? t.description : "")
+                : "Eliminar movimiento " + (t.description != null ? t.description : ""));
 
         btnDelete.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -2244,7 +2329,7 @@ public class MainActivity extends Activity {
                         ? "¿Deseas anular \"" + t.description + "\"?\n\nSe eliminarán atómicamente ambos lados de la transferencia (salida y entrada) y su comisión asociada para mantener cuadradas tus cuentas."
                         : "¿Deseas eliminar \"" + t.description + "\"?";
 
-                new AlertDialog.Builder(MainActivity.this)
+                                new AlertDialog.Builder(MainActivity.this)
                         .setTitle(dlgTitle)
                         .setMessage(dlgMsg)
                         .setPositiveButton(hasLinkedTransfer ? "Anular ambos lados" : "Eliminar", new DialogInterface.OnClickListener() {
@@ -2258,8 +2343,7 @@ public class MainActivity extends Activity {
                                     }
                                 }
                                 db.deleteTransaction(t.id);
-                                refreshAllData();
-                                refreshHistoryView();
+                                invalidationBus.invalidateLedgerChange();
                                 Toast.makeText(MainActivity.this,
                                         hasLinkedTransfer ? "Transferencia anulada en ambas cuentas" : "Movimiento eliminado (puedes pulsar Deshacer)",
                                         Toast.LENGTH_SHORT).show();
@@ -2269,6 +2353,120 @@ public class MainActivity extends Activity {
                         .show();
             }
         });
+    }
+
+    /**
+     * Phase 7: Edits an existing non-transfer transaction atomically while preserving its UUID,
+     * historical date/month, and explicit form decimal convention.
+     */
+    private void showEditTransactionDialog(final Transaction existing) {
+        if (existing == null || existing.id <= 0) return;
+        final MoneyUtils.DecimalConvention activeConv = getActiveDecimalConvention();
+
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(40, 24, 40, 12);
+
+        TextView tvInfo = new TextView(this);
+        tvInfo.setText("Fecha original: " + (existing.date != null ? existing.date : "")
+                + " • Moneda: " + existing.currencyCode);
+        tvInfo.setTextSize(11);
+        tvInfo.setTextColor(Color.parseColor("#62697D"));
+        layout.addView(tvInfo);
+
+        final RadioGroup rgType = new RadioGroup(this);
+        rgType.setOrientation(RadioGroup.HORIZONTAL);
+        final RadioButton rbExp = new RadioButton(this);
+        rbExp.setText("Gasto");
+        final RadioButton rbInc = new RadioButton(this);
+        rbInc.setText("Ingreso");
+        rgType.addView(rbExp);
+        rgType.addView(rbInc);
+        if (Transaction.TYPE_INCOME.equals(existing.type)) rbInc.setChecked(true);
+        else rbExp.setChecked(true);
+        layout.addView(rgType);
+
+        final EditText etAmt = new EditText(this);
+        etAmt.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        etAmt.setHint("Monto (" + existing.currencyCode + ", ej. "
+                + MoneyUtils.formatExampleForConvention(activeConv, existing.currencyScale) + ")");
+        configureAmountEditText(etAmt, existing.currencyScale, false);
+        etAmt.setText(MoneyUtils.formatMinorForFormInput(existing.originalAmountMinor, existing.currencyScale, activeConv));
+        layout.addView(etAmt);
+
+        final EditText etDesc = new EditText(this);
+        etDesc.setHint("Concepto o comercio");
+        etDesc.setText(existing.description != null ? existing.description : "");
+        layout.addView(etDesc);
+
+        final EditText etCat = new EditText(this);
+        etCat.setHint("Categoría");
+        etCat.setText(existing.category != null ? existing.category : "General");
+        layout.addView(etCat);
+
+        final List<AccountItem> accounts = db.getAllAccounts(false);
+        final Spinner spAcct = new Spinner(this);
+        ArrayAdapter<AccountItem> acctAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, accounts);
+        acctAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spAcct.setAdapter(acctAdapter);
+        for (int i = 0; i < accounts.size(); i++) {
+            if (existing.accountId != null && accounts.get(i).id == existing.accountId) {
+                spAcct.setSelection(i);
+                break;
+            }
+        }
+        layout.addView(spAcct);
+
+        new AlertDialog.Builder(this)
+                .setTitle("✎ Editar Movimiento")
+                .setView(layout)
+                .setPositiveButton("Guardar cambios", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        long newOrigMinor;
+                        try {
+                            newOrigMinor = MoneyUtils.parseFormPositiveMajorToMinor(
+                                    etAmt.getText().toString(), existing.currencyScale, activeConv);
+                        } catch (Exception e) {
+                            Toast.makeText(MainActivity.this, "Monto inválido: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                            return;
+                        }
+
+                        BigDecimal rate;
+                        try {
+                            rate = MoneyUtils.parsePositiveRate(existing.exchangeRateDecimal);
+                        } catch (Exception e) {
+                            rate = BigDecimal.ONE;
+                        }
+                        long newBaseMinor = existing.currencyCode.equalsIgnoreCase(existing.baseCurrencyCode)
+                                ? newOrigMinor
+                                : MoneyUtils.convertMinor(newOrigMinor, existing.currencyScale, rate, existing.baseCurrencyScale);
+
+                        existing.type = rbInc.isChecked() ? Transaction.TYPE_INCOME : Transaction.TYPE_EXPENSE;
+                        existing.originalAmountMinor = newOrigMinor;
+                        existing.baseAmountMinor = newBaseMinor;
+                        String desc = etDesc.getText().toString().trim();
+                        existing.description = desc.isEmpty() ? "Sin concepto" : desc;
+                        String cat = etCat.getText().toString().trim();
+                        existing.category = cat.isEmpty() ? "General" : cat;
+                        existing.categoryId = null; // Resolve categoryId cleanly on update
+                        int pos = spAcct.getSelectedItemPosition();
+                        if (pos >= 0 && pos < accounts.size()) {
+                            existing.accountId = accounts.get(pos).id;
+                        }
+
+                        try {
+                            repository.updateTransaction(existing);
+                            BudgetManager.checkBudgetAndNotify(MainActivity.this);
+                            invalidationBus.invalidateLedgerChange();
+                            Toast.makeText(MainActivity.this, "Movimiento actualizado.", Toast.LENGTH_SHORT).show();
+                        } catch (Exception e) {
+                            Toast.makeText(MainActivity.this, "Error al actualizar: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                        }
+                    }
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
     }
 
     // -------------------- RECURRING & REMINDERS TAB --------------------
@@ -4933,10 +5131,10 @@ public class MainActivity extends Activity {
     private void applyThemeMode() {
         boolean dark = db.isDarkModeEnabled();
         if (rootMainLayout != null) {
-            rootMainLayout.setBackgroundColor(Color.parseColor(dark ? "#111827" : "#F8F7FC"));
+            rootMainLayout.setBackgroundColor(Color.parseColor(dark ? "#10121C" : "#F7F7FC"));
         }
         if (llBottomNavBar != null) {
-            llBottomNavBar.setBackgroundColor(Color.parseColor(dark ? "#1F2937" : "#FFFFFF"));
+            llBottomNavBar.setBackgroundColor(Color.parseColor(dark ? "#1C2030" : "#FFFFFF"));
         }
         if (chartMonthlyTrend != null) {
             chartMonthlyTrend.setDarkMode(dark);

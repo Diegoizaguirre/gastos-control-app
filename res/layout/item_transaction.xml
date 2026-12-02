@@ -106,21 +106,26 @@
 
             <Button
                 android:id="@+id/btnEditItem"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="48dp"
+                android:minHeight="48dp"
                 android:text="✎"
-                android:textColor="@color/argon_primary"
-                android:textSize="12sp"
-                android:background="@null"
-                android:visibility="gone" />
+                android:contentDescription="Editar movimiento"
+                android:textColor="@color/argon_primary_dark"
+                android:textSize="14sp"
+                android:background="@null" />
 
             <Button
                 android:id="@+id/btnDeleteItem"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="48dp"
+                android:minHeight="48dp"
                 android:text="✕"
-                android:textColor="@color/argon_text_muted"
-                android:textSize="12sp"
+                android:contentDescription="Eliminar movimiento"
+                android:textColor="@color/argon_danger"
+                android:textSize="14sp"
                 android:background="@null" />
         </LinearLayout>
     </LinearLayout>

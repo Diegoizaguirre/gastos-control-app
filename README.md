@@ -15,15 +15,43 @@ Para proteger tu versión estable previa mientras pruebas las mejoras de la espe
 | **v1.5.0 (Fase 2 Mejoras)** | Rama `mejoras-chatgpt-fase1` (Commit `eff4860`) | `/home/izaguirre/Descargas/ControlDeGastos_v1.5.0_fase2.apk` |
 | **v1.6.0-fase3 (Fase 3 Mejoras)** | Rama `mejoras-chatgpt-fase1` | `/home/izaguirre/Descargas/ControlDeGastos_v1.6.0_fase3.apk` |
 | **v1.7.0-fase4 (Mascota + DESIGN v2 + Fase 4)** | Rama `mejoras-chatgpt-fase1` (Commit `6135a55`) | `/home/izaguirre/Descargas/ControlDeGastos_v1.7.0_fase4.apk` |
-| **v2.0.0 (Fase 5 — Analítica Local Completa)** | Rama `mejoras-chatgpt-fase1` | `/home/izaguirre/Descargas/ControlDeGastos_v2.0.0_fase5.apk` *(también `ControlDeGastos.apk`)* |
+| **v2.0.1 (Fase 5 — Fix arranque actualización)** | Rama `mejoras-chatgpt-fase1` / `respaldo-v2.0.1` (Tag `v2.0.1-fase5`) | `/home/izaguirre/Descargas/ControlDeGastos_v2.0.1_fase5.apk` |
+| **v2.1.0 (Fase 6 — Integridad, Cripto v2 y Arquitectura Async)** | Rama `fases-6-7-argon-v2.2` (`versionCode=11`) | `/home/izaguirre/Descargas/ControlDeGastos_v2.1.0.apk` |
+| **v2.2.0 (Fase 7 — Identidad Argon Atomic, WCAG 2.1 y UX)** | Rama `fases-6-7-argon-v2.2` (`versionCode=12`) | `/home/izaguirre/Descargas/ControlDeGastos_v2.2.0.apk` *(también `ControlDeGastos.apk`)* |
 
-### Cómo volver a la versión v1.3.0 si decides revertir:
+### Cómo volver a la versión v1.3.0 o v2.0.1 si decides revertir:
 ```bash
-cd /home/izaguirre/.gemini/antigravity-ide/scratch/gastos_control_app
-git checkout main
-./build_apk.sh
+git checkout v2.0.1-fase5   # o: git checkout main (v1.3.0)
+bash build_apk.sh
 ```
-*(Nota: Si instalaste v1.4.0–v2.0.0 en tu teléfono, exporta primero un respaldo `.json` antes de desinstalar e instalar una versión con `versionCode` menor, ya que Android no permite hacer downgrade directo de base SQLite v6 → v2 sin reinstalar).*
+*(Nota: Si instalaste v2.1.0–v2.2.0 en tu teléfono, exporta primero un respaldo `.json` antes de desinstalar e instalar una versión con `versionCode` menor, ya que Android no permite downgrade directo sin reinstalar).*
+
+---
+
+## ✨ Novedades de Fase 7 (`v2.2.0` — Identidad, Icono Argon Atomic y Accesibilidad)
+
+1. **Sistema Visual Consolidado + Auditoría WCAG 2.1 (`ContrastUtils`, `colors.xml`, `values-night/colors.xml`):**
+   - Paleta clara y oscura verificadas automáticamente contra WCAG 2.1 (`>= 4.5:1` texto normal, `>= 3.0:1` gráficos/texto grande), preservando todos los alias `argon_*`.
+   - Botones flexibles (`minHeight=48dp`), radios `20dp`/`16dp`, espaciado `4/8/12/16/24dp` y gráfico `AnalyticsChartView` con leyenda independiente del color y resumen TalkBack dinámico.
+2. **Icono Argon Atomic (`@mipmap/ic_launcher_argon`):**
+   - Capas vectoriales `108×108 dp` (zona segura `66×66 dp`) + PNGs 4× supersampled en las 5 densidades (`mdpi` 48px a `xxxhdpi` 192px) + icono de publicación `assets/store/ic_launcher_argon_512.png` + plantillas adaptativas `assets/adaptive_icon_v26/` y `v33/`.
+3. **Navegación de 5 Destinos y Edición de Movimientos:**
+   - Barra inferior: **Inicio | Movim. | Análisis | Plan | Perfil** (con **Perfil** centralizando accesos a Mascota, Cuentas/Tarjetas, Respaldo/CSV y Preferencias).
+   - Edición directa de movimientos regulares (`showEditTransactionDialog`), botón Atrás coherente (`onBackPressed`) y preservación de estado ante rotación (`onSaveInstanceState`).
+
+---
+
+## 🛡️ Novedades de Fase 6 (`v2.1.0` — Estabilidad, Seguridad y Arquitectura)
+
+1. **Convención Decimal Explícita (`MoneyUtils`):**
+   - Selector configurable en **Perfil** (`Punto decimal: 1,500.25` vs `Coma decimal: 1.500,25`) para todos los formularios, rechazando entradas ambiguas, espacios internos, precisión excesiva y montos positivos que se redondeen a cero sin alterar datos históricos almacenados ni CSV previos.
+2. **Snapshots Atómicos Pre-Restauración (`AtomicSnapshotStore`, `BackupManager`):**
+   - Escritura atómica con `flush()` + `fd.sync()` + verificación byte-a-byte y estructural; aborta la restauración si falla el snapshot. Retención privada local (sin cifrar) limitada a máximo **3 copias** con botón de borrado manual.
+3. **Cifrado de Respaldos v2 (`BackupCrypto`):**
+   - Mínimo **12 caracteres** y **150,000 iteraciones PBKDF2-HMAC-SHA256** (`crypto_version=2`) para nuevos respaldos AES-256-GCM, con límites anti-DoS (`10k..600k` iters, `20 MB`) y compatibilidad total de lectura con respaldos v1.
+4. **Arquitectura Modular y Concurrencia (`domain/`, `data/`, `presentation/`, `backup/`):**
+   - Extracción de `FinanceRepository`/`SqliteFinanceRepository`, `DashboardController`, `TransactionsController`, `BackupCoordinator`, `AsyncTaskDispatcher` (I/O, cifrado y analítica fuera del hilo UI con cancelación por generación y serialización de escrituras) y `DomainInvalidationBus` (invalidación selectiva por dominio reemplazando cascadas globales de `refreshAllData()`).
+   - Paginación incremental (`50` por página + `"Cargar más"`) y agrupación por fecha en **Movimientos**.
 
 ---
 
@@ -111,17 +139,37 @@ git checkout main
 
 ---
 
-## 🛠️ Compilación y Pruebas Automatizadas
+## 🛠️ Compilación Reproducible y Pruebas Automatizadas (Sin Secretos en Git)
 
-### Ejecutar pruebas unitarias (JDK 17):
+Los scripts `run_tests.sh` y `build_apk.sh` ya no contienen rutas personales ni contraseñas en texto plano.
+
+### 1. Configurar entorno local (ignorado por Git)
+Copia las plantillas de ejemplo si las herramientas no están en tu `PATH`:
 ```bash
-cd /home/izaguirre/.gemini/antigravity-ide/scratch/gastos_control_app
-chmod +x run_tests.sh
-./run_tests.sh
+cp local.properties.example local.properties
+# Edita JAVA_HOME, ANDROID_SDK_ROOT (o ANDROID_HOME) y herramientas si aplica.
+```
+Para firmar con el keystore release original (sin comprometer la firma de actualización):
+```bash
+cp signing.properties.example signing.properties
+# Completa ARGON_KEYSTORE_PATH, ARGON_KEY_ALIAS, ARGON_KEYSTORE_PASS y ARGON_KEY_PASS (nunca comitear este archivo).
+```
+> Si `signing.properties` o las variables `ARGON_*` no están configuradas, `build_apk.sh` genera automáticamente un APK `DEBUG` claramente etiquetado (`ControlDeGastos_v<ver>_DEBUG.apk`) que **no reemplaza** instalaciones firmadas con el certificado release original.
+
+### 2. Ejecutar todas las pruebas unitarias y benchmark sintético (Fases 1–7):
+```bash
+bash run_tests.sh
 ```
 
-### Compilar y firmar el APK:
+### 3. Compilar y firmar el APK:
 ```bash
-cd /home/izaguirre/.gemini/antigravity-ide/scratch/gastos_control_app
-./build_apk.sh
+bash build_apk.sh
 ```
+
+---
+
+## 🗺️ Hoja de Ruta Futura (Documentada — NO implementada todavía)
+
+- **Fase 8 (`v2.3.0` futura) — Evolución de Mascota Financiera:** eventos de recompensa idempotentes con clave única por tipo/período/entidad, animaciones locales adicionales (`idle`, `alimentar`, `subir nivel`) y opción para desactivar la mascota sin perder historial ni penalizar gastos.
+- **Fase 9 (`v2.4.0` futura) — Respaldos en Nube Optativos:** primero vía Storage Access Framework (`ACTION_CREATE_DOCUMENT`/`ACTION_OPEN_DOCUMENT`, archivos cifrados `.argonbackup`, sin `INTERNET`); luego opción voluntaria con Google Drive API/OAuth en espacio privado y `WorkManager`.
+- **Fase 10 (`v3.0.0` futura) — Inteligencia Local Avanzada:** predicciones explicables de flujo con incertidumbre, detección de suscripciones/recurrencias, resumen de gastos pequeños, widgets, importación CSV con vista previa/deduplicación y bloqueo biométrico opcional 100% offline.

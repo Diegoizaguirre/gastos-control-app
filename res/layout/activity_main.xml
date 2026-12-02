@@ -43,39 +43,26 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Tus finanzas crecen contigo"
-                    android:textColor="#EDE9FF"
-                    android:textSize="11sp"
+                    android:text="Finanzas que evolucionan contigo"
+                    android:textColor="#EDE9FE"
+                    android:textSize="12sp"
                     android:layout_marginTop="1dp" />
             </LinearLayout>
 
             <Button
                 android:id="@+id/btnHeaderPetBadge"
                 android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:minWidth="44dp"
+                android:layout_height="wrap_content"
+                android:minWidth="48dp"
+                android:minHeight="48dp"
                 android:text="🐾 Mascota"
-                android:contentDescription="Ver compañero financiero, racha y raciones"
-                android:textSize="11sp"
+                android:contentDescription="Abrir tu compañero financiero, racha y alimento"
+                android:textSize="12sp"
                 android:textStyle="bold"
                 android:textColor="@color/reward_on_fill"
                 android:background="@drawable/bg_button_reward"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp"
-                android:layout_marginRight="6dp" />
-
-            <Button
-                android:id="@+id/tabSettings"
-                android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:minWidth="44dp"
-                android:text="⚙"
-                android:contentDescription="Configuración, Wallet y Privacidad"
-                android:textSize="15sp"
-                android:textColor="@color/primary_dark"
-                android:background="@drawable/bg_button_secondary"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp" />
+                android:paddingLeft="12dp"
+                android:paddingRight="12dp" />
         </LinearLayout>
 
         <!-- Compact Quick Strip for Accounts & Backup/CSV -->
@@ -88,11 +75,12 @@
             <Button
                 android:id="@+id/tabAccounts"
                 android:layout_width="0dp"
-                android:layout_height="36dp"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
                 android:layout_weight="1"
                 android:text="🏦 Cuentas y Tarjetas"
                 android:contentDescription="Ir a Cuentas y Tarjetas"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:textColor="@color/primary_dark"
                 android:background="@drawable/bg_button_secondary"
                 android:layout_marginRight="6dp" />
@@ -100,11 +88,12 @@
             <Button
                 android:id="@+id/tabBackup"
                 android:layout_width="0dp"
-                android:layout_height="36dp"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
                 android:layout_weight="1"
                 android:text="💾 Respaldo y CSV"
                 android:contentDescription="Ir a Respaldo JSON y Exportación CSV"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:textColor="@color/primary_dark"
                 android:background="@drawable/bg_button_secondary" />
         </LinearLayout>
@@ -2182,7 +2171,7 @@
             </LinearLayout>
         </ScrollView>
 
-        <!-- ==================== TAB 6: AJUSTES & WALLET ==================== -->
+        <!-- ==================== TAB 5: PERFIL, PREFERENCIAS, MASCOTA Y RESPALDO (Fase 7) ==================== -->
         <ScrollView
             android:id="@+id/viewTabSettings"
             android:layout_width="match_parent"
@@ -2194,6 +2183,70 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
+
+                <!-- Phase 7 Unified Profile Quick-Hub Card (Mascota, Cuentas, Respaldo) -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp"
+                    android:layout_marginBottom="14dp"
+                    android:elevation="2dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="👤 PERFIL Y ACCESOS PRINCIPALES"
+                        android:textColor="@color/argon_primary_dark"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Administra tu compañero financiero, cuentas y tarjetas, respaldos cifrados y preferencias locales 100% offline."
+                        android:textColor="@color/argon_text_body"
+                        android:textSize="12sp"
+                        android:layout_marginTop="4dp" />
+
+                    <Button
+                        android:id="@+id/tabPet"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:text="🐾 Mi Compañero Financiero (Mascota, XP y Racha)"
+                        android:contentDescription="Abrir pantalla de Compañero Financiero"
+                        android:textColor="@color/reward_on_fill"
+                        android:textStyle="bold"
+                        android:background="@drawable/bg_button_reward"
+                        android:textSize="12sp"
+                        android:layout_marginTop="10dp" />
+
+                    <Button
+                        android:id="@+id/btnProfileOpenAccounts"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:text="🏦 Administrar Cuentas y Tarjetas de Crédito"
+                        android:contentDescription="Abrir Cuentas y Tarjetas"
+                        android:textColor="@color/primary_dark"
+                        android:background="@drawable/bg_button_secondary"
+                        android:textSize="12sp"
+                        android:layout_marginTop="8dp" />
+
+                    <Button
+                        android:id="@+id/btnProfileOpenBackup"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:text="🔐 Respaldo Cifrado, Restauración y Exportar CSV"
+                        android:contentDescription="Abrir Respaldo, Restauración y Exportación CSV"
+                        android:textColor="@color/primary_dark"
+                        android:background="@drawable/bg_button_secondary"
+                        android:textSize="12sp"
+                        android:layout_marginTop="8dp" />
+                </LinearLayout>
 
                 <!-- Wallet, Transport & Shopping Settings -->
                 <LinearLayout
@@ -2641,22 +2694,26 @@
         </ScrollView>
     </FrameLayout>
 
-    <!-- DESIGN_v2.md Section 5: 5-Destination Bottom Navigation Bar (Inicio | Movim. | Análisis | Mascota | Plan) -->
+    <!-- Phase 7: 5-Destination Bottom Navigation Bar (Inicio | Movim. | Análisis | Plan | Perfil) -->
     <LinearLayout
         android:id="@+id/llBottomNavBar"
         android:layout_width="match_parent"
-        android:layout_height="60dp"
+        android:layout_height="wrap_content"
+        android:minHeight="60dp"
         android:background="@color/surface"
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:elevation="8dp"
         android:paddingLeft="4dp"
-        android:paddingRight="4dp">
+        android:paddingRight="4dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp">
 
         <Button
             android:id="@+id/tabDashboard"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
             android:layout_weight="1"
             android:text="Inicio"
             android:contentDescription="Ir a Inicio"
@@ -2669,7 +2726,8 @@
         <Button
             android:id="@+id/tabHistory"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
             android:layout_weight="1"
             android:text="Movim."
             android:contentDescription="Ir a Movimientos"
@@ -2681,7 +2739,8 @@
         <Button
             android:id="@+id/tabCategories"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
             android:layout_weight="1"
             android:text="Análisis"
             android:contentDescription="Ir a Análisis y Categorías"
@@ -2691,24 +2750,26 @@
             android:layout_margin="2dp" />
 
         <Button
-            android:id="@+id/tabPet"
+            android:id="@+id/tabRecurring"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
             android:layout_weight="1"
-            android:text="Mascota"
-            android:contentDescription="Ir a tu Compañero Financiero"
+            android:text="Plan"
+            android:contentDescription="Ir a Planificación: presupuestos, metas, pagos recurrentes y recordatorios"
             android:textSize="11sp"
             android:textColor="@color/primary_dark"
             android:background="@drawable/bg_button_secondary"
             android:layout_margin="2dp" />
 
         <Button
-            android:id="@+id/tabRecurring"
+            android:id="@+id/tabSettings"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
             android:layout_weight="1"
-            android:text="Plan"
-            android:contentDescription="Ir a Planificación, Metas, Proyecciones, Presupuestos y Fijos"
+            android:text="Perfil"
+            android:contentDescription="Ir a Perfil: preferencias, mascota, seguridad y respaldo"
             android:textSize="11sp"
             android:textColor="@color/primary_dark"
             android:background="@drawable/bg_button_secondary"

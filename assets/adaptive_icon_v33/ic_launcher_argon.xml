@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Ready-to-enable Adaptive + Monochrome Themed Icon descriptor for Android 13+ (API 33+).
+  Move to res/mipmap-anydpi-v33/ic_launcher_argon.xml once compileSdk >= 33 is installed.
+-->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_argon_background" />
+    <foreground android:drawable="@drawable/ic_launcher_argon_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_argon_monochrome" />
+</adaptive-icon>
