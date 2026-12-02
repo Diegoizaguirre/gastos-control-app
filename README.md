@@ -14,7 +14,8 @@ Para proteger tu versión estable previa mientras pruebas las mejoras de la espe
 | **v1.4.0 (Fase 1 Mejoras)** | Rama `mejoras-chatgpt-fase1` (Commit `767b12f`) | `/home/izaguirre/Descargas/ControlDeGastos_v1.4.0_fase1.apk` |
 | **v1.5.0 (Fase 2 Mejoras)** | Rama `mejoras-chatgpt-fase1` (Commit `eff4860`) | `/home/izaguirre/Descargas/ControlDeGastos_v1.5.0_fase2.apk` |
 | **v1.6.0-fase3 (Fase 3 Mejoras)** | Rama `mejoras-chatgpt-fase1` | `/home/izaguirre/Descargas/ControlDeGastos_v1.6.0_fase3.apk` |
-| **v1.7.0-fase4 (Mascota + DESIGN v2 + Fase 4)** | Rama `mejoras-chatgpt-fase1` | `/home/izaguirre/Descargas/ControlDeGastos_v1.7.0_fase4.apk` *(compilar con `./build_apk.sh` en Linux)* |
+| **v1.7.0-fase4 (Mascota + DESIGN v2 + Fase 4)** | Rama `mejoras-chatgpt-fase1` (Commit `6135a55`) | `/home/izaguirre/Descargas/ControlDeGastos_v1.7.0_fase4.apk` |
+| **v2.0.0 (Fase 5 — Analítica Local Completa)** | Rama `mejoras-chatgpt-fase1` | `/home/izaguirre/Descargas/ControlDeGastos_v2.0.0_fase5.apk` *(también `ControlDeGastos.apk`)* |
 
 ### Cómo volver a la versión v1.3.0 si decides revertir:
 ```bash
@@ -22,7 +23,22 @@ cd /home/izaguirre/.gemini/antigravity-ide/scratch/gastos_control_app
 git checkout main
 ./build_apk.sh
 ```
-*(Nota: Si instalaste v1.4.0 o v1.5.0 en tu teléfono, exporta primero un respaldo `.json` antes de desinstalar e instalar una versión con `versionCode` menor, ya que Android no permite hacer downgrade directo de base SQLite v4 → v2 sin reinstalar).*
+*(Nota: Si instalaste v1.4.0–v2.0.0 en tu teléfono, exporta primero un respaldo `.json` antes de desinstalar e instalar una versión con `versionCode` menor, ya que Android no permite hacer downgrade directo de base SQLite v6 → v2 sin reinstalar).*
+
+---
+
+## 🧠 Novedades de Fase 5 (`v2.0.0` — Analítica Financiera Local 100% Offline)
+
+1. **Estadísticas Diarias y Medias Móviles (`LocalAnalyticsEngine.java`):**
+   - Media, mediana y desviación estándar de gasto diario (explicitando **población $\sigma$** con denominador $N$ y **muestra $s$** con denominador $N-1$), incluyendo explícitamente todos los **días con gasto `$0`** dentro del intervalo.
+   - **Medias móviles de 7 y 30 días** (solo se calculan cuando existe la ventana completa, evitando falsa precisión).
+   - **Comparativa mensual normalizada** cuando el mes actual está incompleto (comparando la misma ventana de días `1..hoy` contra el mes anterior y ritmo diario actual vs. mes anterior completo, controlando siempre divisiones por cero).
+2. **Detección Robusta de Gastos Inusuales por Categoría (Tukey IQR):**
+   - Aplica umbral superior $Q_3 + 1.5 \times \text{IQR}$ por categoría exigiendo **muestra mínima de 10 registros comparables**; cuando hay menos registros muestra **evidencia insuficiente**.
+   - Todos los hallazgos se presentan explícitamente como **sugerencias estadísticas locales, no fraude confirmado**, con opción de **corregir categoría** o **ignorar**.
+3. **Resumen Ejecutivo Local y Sugerencias Explicables:**
+   - Top categorías con participación `%` y variación comparable, comercios frecuentes (últimos 30 días), proporción de gastos fijos vs. variables y tendencia de ritmo (`MA7 vs MA30`).
+   - Sugerencias explicables para reclasificar gastos en categorías genéricas (`General`/`Compras`) con aprendizaje local en `merchant_rules` y botón para **ignorar** o **restaurar sugerencias ignoradas**, 100% offline y sin recomendar endeudamiento ni inversiones.
 
 ---
 

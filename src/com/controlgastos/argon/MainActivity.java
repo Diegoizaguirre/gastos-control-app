@@ -30,6 +30,7 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
+import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.TimePicker;
@@ -101,6 +102,11 @@ public class MainActivity extends Activity {
     private Button btnTrend3M, btnTrend6M, btnTrend12M, btnChartModeFlow, btnChartModeBalance;
     private AnalyticsChartView chartMonthlyTrend;
     private TextView tvTrendTextSummary, tvMonthComparisonSummary;
+    // Phase 5: Local Financial Analytics Views
+    private TextView tvDailyStatsMeta, tvDailyStatsSummary, tvNormalizedMonthComparison;
+    private TextView tvIqrEvidenceSummary, tvExecutiveLocalSummary;
+    private Button btnRestoreIgnoredSuggestions;
+    private LinearLayout llLocalSuggestionsList;
     private int analyticsMonthRange = 6;
     private int analyticsChartMode = AnalyticsChartView.MODE_INCOME_EXPENSE;
     private Button btnCatPeriodMonth, btnCatPeriodAll, btnCatPrevMonth, btnCatNextMonth;
@@ -439,6 +445,13 @@ public class MainActivity extends Activity {
         chartMonthlyTrend = (AnalyticsChartView) findViewById(R.id.chartMonthlyTrend);
         tvTrendTextSummary = (TextView) findViewById(R.id.tvTrendTextSummary);
         tvMonthComparisonSummary = (TextView) findViewById(R.id.tvMonthComparisonSummary);
+        tvDailyStatsMeta = (TextView) findViewById(R.id.tvDailyStatsMeta);
+        tvDailyStatsSummary = (TextView) findViewById(R.id.tvDailyStatsSummary);
+        tvNormalizedMonthComparison = (TextView) findViewById(R.id.tvNormalizedMonthComparison);
+        tvIqrEvidenceSummary = (TextView) findViewById(R.id.tvIqrEvidenceSummary);
+        tvExecutiveLocalSummary = (TextView) findViewById(R.id.tvExecutiveLocalSummary);
+        btnRestoreIgnoredSuggestions = (Button) findViewById(R.id.btnRestoreIgnoredSuggestions);
+        llLocalSuggestionsList = (LinearLayout) findViewById(R.id.llLocalSuggestionsList);
 
         btnAddCategoryBudget = (Button) findViewById(R.id.btnAddCategoryBudget);
         tvBudgetAllocationSummary = (TextView) findViewById(R.id.tvBudgetAllocationSummary);
@@ -678,6 +691,16 @@ public class MainActivity extends Activity {
         if (btnChartModeBalance != null) {
             btnChartModeBalance.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) { analyticsChartMode = AnalyticsChartView.MODE_BALANCE_LINE; refreshAnalyticsTrend(); }
+            });
+        }
+        if (btnRestoreIgnoredSuggestions != null) {
+            btnRestoreIgnoredSuggestions.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    db.clearIgnoredAnalyticsSuggestions();
+                    refreshLocalAnalyticsPhase5();
+                    Toast.makeText(MainActivity.this, "Sugerencias ignoradas restauradas.", Toast.LENGTH_SHORT).show();
+                }
             });
         }
         if (etHistorySearch != null) {
@@ -4667,6 +4690,296 @@ public class MainActivity extends Activity {
                     + "• Gastos: " + expSign + expAbs + " (" + expPct + ")\n"
                     + "• Ingresos: " + incSign + incAbs + " (" + incPct + ")");
         }
+
+        refreshLocalAnalyticsPhase5();
+    }
+
+    private void refreshLocalAnalyticsPhase5() {
+        if (tvDailyStatsSummary == null) return;
+
+        final CurrencyItem defCur = db.getDefaultCurrency();
+        String todayIso = DatabaseHelper.getTodayDatePrefix();
+        String currentMonth = DatabaseHelper.getCurrentMonthYear();
+        String start30Iso = LocalAnalyticsEngine.shiftDateIso(todayIso, -29);
+        List<Transaction> allTxs = db.getTransactions(null, null, 0);
+
+        // 1. Daily Expense Statistics (last 30 days, explicitly including zero-spend days)
+        LocalAnalyticsEngine.DailyExpenseStats stats30 = LocalAnalyticsEngine.computeDailyExpenseStats(
+                start30Iso, todayIso, defCur.code, allTxs);
+
+        if (tvDailyStatsMeta != null) {
+            tvDailyStatsMeta.setText("Intervalo " + stats30.startDateIso + " a " + stats30.endDateIso
+                    + " (" + stats30.totalDays + " días: " + stats30.activeSpendDays + " con gasto, "
+                    + stats30.zeroSpendDays + " días sin gasto incluidos).");
+        }
+
+        String meanFmt = MoneyUtils.formatMoney(stats30.meanDailyMinor, defCur.scale, defCur.symbol);
+        String medFmt = MoneyUtils.formatMoney(stats30.medianDailyMinor, defCur.scale, defCur.symbol);
+        String popSdFmt = MoneyUtils.formatMoney(stats30.stdDevPopulationMinor, defCur.scale, defCur.symbol);
+        String samSdFmt = stats30.stdDevSampleMinor != null
+                ? MoneyUtils.formatMoney(stats30.stdDevSampleMinor, defCur.scale, defCur.symbol) : "N/D";
+        String ma7Fmt = stats30.movingAvg7DaysMinor != null
+                ? MoneyUtils.formatMoney(stats30.movingAvg7DaysMinor, defCur.scale, defCur.symbol) : "N/D";
+        String ma30Fmt = stats30.movingAvg30DaysMinor != null
+                ? MoneyUtils.formatMoney(stats30.movingAvg30DaysMinor, defCur.scale, defCur.symbol) : "N/D";
+
+        tvDailyStatsSummary.setText("• Media diaria (N=" + stats30.totalDays + "): " + meanFmt
+                + "  •  Mediana: " + medFmt + "\n"
+                + "• Desv. Estándar — Población (σ, N): " + popSdFmt + "  •  Muestra (s, N-1): " + samSdFmt + "\n"
+                + "• Media Móvil 7 días: " + ma7Fmt + "/día  •  Media Móvil 30 días: " + ma30Fmt + "/día");
+
+        // 2. Normalized Monthly Comparison (especially when current month is incomplete)
+        LocalAnalyticsEngine.NormalizedMonthComparison normCmp = LocalAnalyticsEngine.computeNormalizedMonthComparison(
+                currentMonth, todayIso, defCur.code, allTxs);
+        if (tvNormalizedMonthComparison != null) {
+            String curAmtFmt = MoneyUtils.formatMoney(normCmp.currentExpenseMinor, defCur.scale, defCur.symbol);
+            String prevWinFmt = MoneyUtils.formatMoney(normCmp.previousComparableWindowExpenseMinor, defCur.scale, defCur.symbol);
+            String deltaSign = normCmp.comparableDeltaMinor >= 0 ? "+" : "-";
+            String deltaAbsFmt = MoneyUtils.formatMoney(Math.abs(normCmp.comparableDeltaMinor), defCur.scale, defCur.symbol);
+            String deltaPctStr = normCmp.comparableDeltaPercent != null
+                    ? (deltaSign + normCmp.comparableDeltaPercent.abs().toPlainString() + "%")
+                    : "N/D (sin base comparable)";
+            String curRateFmt = MoneyUtils.formatMoney(normCmp.currentDailyRateMinor, defCur.scale, defCur.symbol);
+            String prevFullRateFmt = MoneyUtils.formatMoney(normCmp.previousFullDailyRateMinor, defCur.scale, defCur.symbol);
+            String ratePctStr = normCmp.dailyRateDeltaPercent != null
+                    ? ((normCmp.dailyRateDeltaMinor >= 0 ? "+" : "-") + normCmp.dailyRateDeltaPercent.abs().toPlainString() + "%")
+                    : "N/D";
+
+            String headerNorm = normCmp.isIncompleteCurrentMonth
+                    ? ("Comparativa normalizada (mes incompleto: días 1–" + normCmp.elapsedDaysCurrent
+                            + " de " + normCmp.currentMonth + " vs días 1–" + normCmp.comparableDaysPrevious
+                            + " de " + normCmp.previousMonth + "):")
+                    : ("Comparativa mensual completa (" + normCmp.currentMonth + " vs " + normCmp.previousMonth + "):");
+
+            tvNormalizedMonthComparison.setText(headerNorm + "\n"
+                    + "• Ventana comparable: " + curAmtFmt + " vs " + prevWinFmt + " (" + deltaSign + deltaAbsFmt + " / " + deltaPctStr + ")\n"
+                    + "• Ritmo diario actual: " + curRateFmt + "/día vs mes anterior completo: " + prevFullRateFmt + "/día (" + ratePctStr + ")");
+        }
+
+        // 3. Tukey IQR Unusual Expenses & Explainable Local Suggestions
+        java.util.Set<String> ignoredKeys = db.getIgnoredAnalyticsSuggestionKeys();
+        if (btnRestoreIgnoredSuggestions != null) {
+            btnRestoreIgnoredSuggestions.setVisibility(ignoredKeys.isEmpty() ? View.GONE : View.VISIBLE);
+        }
+
+        List<LocalAnalyticsEngine.CategoryIqrReport> iqrReports = LocalAnalyticsEngine.detectUnusualExpensesByCategory(
+                defCur.code, allTxs, LocalAnalyticsEngine.DEFAULT_MIN_IQR_SAMPLE, ignoredKeys);
+
+        int evalCats = 0;
+        int insuffCats = 0;
+        int outlierCount = 0;
+        for (LocalAnalyticsEngine.CategoryIqrReport rep : iqrReports) {
+            if (rep.hasSufficientEvidence) {
+                evalCats++;
+                outlierCount += rep.unusualExpenses.size();
+            } else {
+                insuffCats++;
+            }
+        }
+        if (tvIqrEvidenceSummary != null) {
+            tvIqrEvidenceSummary.setText("Tukey IQR (Q3 + 1.5×IQR, mínimo " + LocalAnalyticsEngine.DEFAULT_MIN_IQR_SAMPLE
+                    + " registros/categoría): " + evalCats + " categorías evaluadas (" + outlierCount
+                    + " sugerencias inusuales), " + insuffCats
+                    + " con evidencia insuficiente. Resultados son sugerencias locales, no fraude confirmado.");
+        }
+
+        List<MerchantRuleItem> localRules = db.getAllMerchantRules();
+        List<LocalAnalyticsEngine.AnalyticsSuggestion> suggestions = LocalAnalyticsEngine.buildExplainableSuggestions(
+                currentMonth, defCur.code, defCur.scale, defCur.symbol,
+                stats30, iqrReports, allTxs, localRules, ignoredKeys);
+
+        if (llLocalSuggestionsList != null) {
+            llLocalSuggestionsList.removeAllViews();
+            boolean dark = db.isDarkModeEnabled();
+            int titleCol = dark ? Color.parseColor("#F1F5F9") : Color.parseColor("#32325D");
+            int bodyCol = dark ? Color.parseColor("#CBD5E1") : Color.parseColor("#525F7F");
+
+            if (suggestions.isEmpty()) {
+                TextView tvNone = new TextView(this);
+                tvNone.setText("Sin sugerencias ni gastos inusuales pendientes en este momento. Todo se analiza 100% offline en tu dispositivo.");
+                tvNone.setTextSize(11);
+                tvNone.setTextColor(bodyCol);
+                tvNone.setPadding(6, 4, 6, 4);
+                llLocalSuggestionsList.addView(tvNone);
+            } else {
+                for (final LocalAnalyticsEngine.AnalyticsSuggestion sug : suggestions) {
+                    LinearLayout card = new LinearLayout(this);
+                    card.setOrientation(LinearLayout.VERTICAL);
+                    card.setBackgroundResource(R.drawable.bg_badge);
+                    card.setPadding(12, 10, 12, 10);
+                    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    clp.setMargins(0, 0, 0, 8);
+                    card.setLayoutParams(clp);
+
+                    TextView tvT = new TextView(this);
+                    tvT.setText(sug.title);
+                    tvT.setTextSize(12);
+                    tvT.setTextColor(titleCol);
+                    tvT.setTypeface(null, android.graphics.Typeface.BOLD);
+                    card.addView(tvT);
+
+                    TextView tvE = new TextView(this);
+                    tvE.setText(sug.explanation);
+                    tvE.setTextSize(11);
+                    tvE.setTextColor(bodyCol);
+                    tvE.setPadding(0, 4, 0, 6);
+                    card.addView(tvE);
+
+                    LinearLayout actions = new LinearLayout(this);
+                    actions.setOrientation(LinearLayout.HORIZONTAL);
+
+                    if (LocalAnalyticsEngine.AnalyticsSuggestion.TYPE_RECATEGORIZE.equals(sug.type)
+                            && sug.relatedTransaction != null && sug.suggestedCategory != null) {
+                        Button btnApply = new Button(this);
+                        btnApply.setText("✓ Aplicar y aprender");
+                        btnApply.setTextSize(10);
+                        btnApply.setTextColor(Color.WHITE);
+                        btnApply.setBackgroundResource(R.drawable.bg_button_primary);
+                        btnApply.setPadding(16, 4, 16, 4);
+                        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                        blp.setMargins(0, 0, 8, 0);
+                        btnApply.setLayoutParams(blp);
+                        btnApply.setOnClickListener(new View.OnClickListener() {
+                            @Override
+                            public void onClick(View v) {
+                                db.updateTransactionCategory(sug.relatedTransaction.id, sug.suggestedCategory, sug.relatedTransaction.type);
+                                if (sug.relatedTransaction.description != null && !sug.relatedTransaction.description.trim().isEmpty()) {
+                                    db.upsertMerchantRule(sug.relatedTransaction.description, sug.suggestedCategory, sug.relatedTransaction.accountId);
+                                }
+                                refreshAllData();
+                                refreshCategoriesView();
+                                Toast.makeText(MainActivity.this,
+                                        "Categoría actualizada a " + sug.suggestedCategory + " y regla local guardada.",
+                                        Toast.LENGTH_SHORT).show();
+                            }
+                        });
+                        actions.addView(btnApply);
+                    } else if (LocalAnalyticsEngine.AnalyticsSuggestion.TYPE_UNUSUAL_IQR.equals(sug.type)
+                            && sug.relatedTransaction != null) {
+                        Button btnFix = new Button(this);
+                        btnFix.setText("✎ Corregir categoría");
+                        btnFix.setTextSize(10);
+                        btnFix.setTextColor(Color.WHITE);
+                        btnFix.setBackgroundResource(R.drawable.bg_button_primary);
+                        btnFix.setPadding(16, 4, 16, 4);
+                        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                        blp.setMargins(0, 0, 8, 0);
+                        btnFix.setLayoutParams(blp);
+                        btnFix.setOnClickListener(new View.OnClickListener() {
+                            @Override
+                            public void onClick(View v) {
+                                showQuickReclassifyDialog(sug.relatedTransaction);
+                            }
+                        });
+                        actions.addView(btnFix);
+                    }
+
+                    Button btnIgnore = new Button(this);
+                    btnIgnore.setText("Ignorar");
+                    btnIgnore.setTextSize(10);
+                    btnIgnore.setTextColor(bodyCol);
+                    btnIgnore.setBackgroundResource(R.drawable.bg_card);
+                    btnIgnore.setPadding(16, 4, 16, 4);
+                    btnIgnore.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            db.ignoreAnalyticsSuggestion(sug.suggestionKey);
+                            refreshLocalAnalyticsPhase5();
+                            Toast.makeText(MainActivity.this, "Sugerencia ignorada.", Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                    actions.addView(btnIgnore);
+
+                    card.addView(actions);
+                    llLocalSuggestionsList.addView(card);
+                }
+            }
+        }
+
+        // 4. Executive Local Summary
+        if (tvExecutiveLocalSummary != null) {
+            LocalAnalyticsEngine.ExecutiveSummary exec = LocalAnalyticsEngine.computeExecutiveSummary(
+                    currentMonth, todayIso, defCur.code, stats30, allTxs);
+
+            StringBuilder sb = new StringBuilder();
+            // Recurring vs Variable
+            String recFmt = MoneyUtils.formatMoney(exec.recurringExpenseMinor, defCur.scale, defCur.symbol);
+            String varFmt = MoneyUtils.formatMoney(exec.variableExpenseMinor, defCur.scale, defCur.symbol);
+            String recPctStr = exec.recurringSharePercent != null
+                    ? (exec.recurringSharePercent.toPlainString() + "%") : "N/D";
+            sb.append("• Fijos vs Variables (mes actual): Fijos ").append(recFmt)
+              .append(" (").append(recPctStr).append(") • Variables ").append(varFmt).append("\n");
+
+            // Pace trend
+            String paceSuffix = exec.paceDeltaPercent != null
+                    ? (" (" + (exec.paceDeltaPercent.compareTo(BigDecimal.ZERO) >= 0 ? "+" : "")
+                            + exec.paceDeltaPercent.toPlainString() + "% MA7 vs MA30)")
+                    : "";
+            sb.append("• Tendencia de ritmo: ").append(exec.paceTrendLabel).append(paceSuffix).append("\n");
+
+            // Top categories
+            if (!exec.topCategories.isEmpty()) {
+                sb.append("• Top categorías del mes:\n");
+                int maxC = Math.min(3, exec.topCategories.size());
+                for (int i = 0; i < maxC; i++) {
+                    LocalAnalyticsEngine.TopCategoryDelta tc = exec.topCategories.get(i);
+                    String cAmt = MoneyUtils.formatMoney(tc.currentMinor, defCur.scale, defCur.symbol);
+                    String share = tc.sharePercent != null ? (tc.sharePercent.toPlainString() + "%") : "N/D";
+                    String dPct = tc.deltaPercent != null
+                            ? ((tc.deltaMinor >= 0 ? "+" : "-") + tc.deltaPercent.abs().toPlainString() + "% vs comparable")
+                            : "sin base comparable";
+                    sb.append("   - ").append(tc.category).append(": ").append(cAmt)
+                      .append(" (").append(share).append(", ").append(dPct).append(")\n");
+                }
+            }
+
+            // Frequent merchants
+            if (!exec.frequentMerchants.isEmpty()) {
+                sb.append("• Comercios frecuentes (30 días):\n");
+                int maxM = Math.min(3, exec.frequentMerchants.size());
+                for (int i = 0; i < maxM; i++) {
+                    LocalAnalyticsEngine.MerchantFrequency mf = exec.frequentMerchants.get(i);
+                    sb.append("   - ").append(mf.displayName).append(" (").append(mf.count).append("×): ")
+                      .append(MoneyUtils.formatMoney(mf.totalExpenseMinor, defCur.scale, defCur.symbol))
+                      .append(" • prom. ")
+                      .append(MoneyUtils.formatMoney(mf.averageTicketMinor, defCur.scale, defCur.symbol))
+                      .append("\n");
+                }
+            } else {
+                sb.append("• Comercios frecuentes (30 días): Sin comercios repetidos (≥ 2 veces) todavía.");
+            }
+
+            tvExecutiveLocalSummary.setText(sb.toString().trim());
+        }
+    }
+
+    private void showQuickReclassifyDialog(final Transaction tx) {
+        final List<CategoryItem> cats = db.getAllCategories(Transaction.TYPE_EXPENSE, false);
+        String[] labels = new String[cats.size()];
+        for (int i = 0; i < cats.size(); i++) {
+            labels[i] = cats.get(i).getFullDisplayName();
+        }
+        if (labels.length == 0) {
+            Toast.makeText(this, "No hay categorías disponibles.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Corregir categoría de: " + tx.description)
+                .setItems(labels, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        String chosen = cats.get(which).getFullDisplayName();
+                        db.updateTransactionCategory(tx.id, chosen, tx.type);
+                        refreshAllData();
+                        refreshCategoriesView();
+                        Toast.makeText(MainActivity.this, "Categoría corregida a: " + chosen, Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
     }
 
     private void styleToggleBtn(Button btn, boolean active) {

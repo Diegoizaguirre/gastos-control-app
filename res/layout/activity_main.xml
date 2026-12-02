@@ -1010,14 +1010,18 @@
             </ScrollView>
         </LinearLayout>
 
-        <!-- ==================== TAB 3: ANÁLISIS Y CATEGORÍAS (Phase 3) ==================== -->
-        <LinearLayout
+        <!-- ==================== TAB 3: ANÁLISIS, ESTADÍSTICA LOCAL Y CATEGORÍAS (Phase 3 + Phase 5) ==================== -->
+        <ScrollView
             android:id="@+id/viewTabCategories"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:orientation="vertical"
             android:padding="16dp"
             android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
 
             <!-- Analytics Trend & Month-over-Month Comparison Card -->
             <LinearLayout
@@ -1134,6 +1138,137 @@
                     android:textSize="11sp"
                     android:background="@drawable/bg_badge"
                     android:padding="8dp"
+                    android:layout_marginTop="6dp" />
+            </LinearLayout>
+
+            <!-- Phase 5: Daily Expense Statistics, Moving Averages (7d / 30d) & Normalized Comparison -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_card"
+                android:orientation="vertical"
+                android:padding="12dp"
+                android:elevation="2dp"
+                android:layout_marginBottom="10dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="📈 ANALÍTICA LOCAL DIARIA (ÚLTIMOS 30 DÍAS)"
+                    android:textColor="@color/argon_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvDailyStatsMeta"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Incluye días con gasto $0 dentro del intervalo (población σ y muestra s)."
+                    android:textColor="@color/argon_text_muted"
+                    android:textSize="10sp"
+                    android:layout_marginTop="2dp" />
+
+                <TextView
+                    android:id="@+id/tvDailyStatsSummary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Calculando estadísticas locales..."
+                    android:textColor="@color/argon_text_title"
+                    android:textSize="11sp"
+                    android:background="@drawable/bg_badge"
+                    android:padding="8dp"
+                    android:layout_marginTop="6dp" />
+
+                <TextView
+                    android:id="@+id/tvNormalizedMonthComparison"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Comparativa mensual normalizada..."
+                    android:textColor="@color/argon_text_body"
+                    android:textSize="11sp"
+                    android:layout_marginTop="6dp" />
+            </LinearLayout>
+
+            <!-- Phase 5: Explainable Local Suggestions & Tukey IQR Unusual Expenses -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_card"
+                android:orientation="vertical"
+                android:padding="12dp"
+                android:elevation="2dp"
+                android:layout_marginBottom="10dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="🧠 SUGERENCIAS EXPLICABLES E INUSUALES (IQR)"
+                        android:textColor="@color/argon_primary"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btnRestoreIgnoredSuggestions"
+                        android:layout_width="wrap_content"
+                        android:layout_height="28dp"
+                        android:text="Restaurar"
+                        android:textSize="10sp"
+                        android:textColor="@color/argon_primary"
+                        android:background="@drawable/bg_badge"
+                        android:paddingLeft="8dp"
+                        android:paddingRight="8dp"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvIqrEvidenceSummary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Método Tukey (Q3 + 1.5×IQR, mínimo 10 registros por categoría). Solo sugerencias locales, no fraude confirmado."
+                    android:textColor="@color/argon_text_muted"
+                    android:textSize="10sp"
+                    android:layout_marginTop="3dp" />
+
+                <LinearLayout
+                    android:id="@+id/llLocalSuggestionsList"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:layout_marginTop="6dp" />
+            </LinearLayout>
+
+            <!-- Phase 5: Executive Local Summary (Top Categories, Frequent Merchants, Recurring vs Variable) -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_card"
+                android:orientation="vertical"
+                android:padding="12dp"
+                android:elevation="2dp"
+                android:layout_marginBottom="12dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="📋 RESUMEN EJECUTIVO LOCAL"
+                    android:textColor="@color/argon_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvExecutiveLocalSummary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Comercios frecuentes, gastos recurrentes y tendencias..."
+                    android:textColor="@color/argon_text_body"
+                    android:textSize="11sp"
                     android:layout_marginTop="6dp" />
             </LinearLayout>
 
@@ -1315,19 +1450,14 @@
             </LinearLayout>
 
             <!-- Grouped Categories List -->
-            <ScrollView
+            <LinearLayout
+                android:id="@+id/llCategoriesList"
                 android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:layout_marginTop="10dp">
-
-                <LinearLayout
-                    android:id="@+id/llCategoriesList"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical" />
-            </ScrollView>
-        </LinearLayout>
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_marginTop="10dp" />
+            </LinearLayout>
+        </ScrollView>
 
         <!-- ==================== TAB 4: PLANIFICACIÓN (PRESUPUESTOS, FIJOS Y RECORDATORIOS) ==================== -->
         <ScrollView

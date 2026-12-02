@@ -54,12 +54,12 @@ java -jar "$APKSIGNER_JAR" sign \
     bin/app.aligned.apk
 
 cp -f ControlDeGastos.apk GastosControlArgon.apk
-cp -f ControlDeGastos.apk /home/izaguirre/Descargas/ControlDeGastos_v1.7.0_fase4.apk
+cp -f ControlDeGastos.apk /home/izaguirre/Descargas/ControlDeGastos_v2.0.0_fase5.apk
 cp -f ControlDeGastos.apk /home/izaguirre/Descargas/ControlDeGastos.apk
 cp -f ControlDeGastos.apk /home/izaguirre/Descargas/GastosControlArgon.apk
 
-echo "✅ ¡APK Fase 4 + Argon Pets (v1.7.0-fase4) generado y firmado con éxito!"
-echo "📍 APK Fase 4: /home/izaguirre/Descargas/ControlDeGastos_v1.7.0_fase4.apk"
+echo "✅ ¡APK Fase 5 — Analítica Local (v2.0.0) generado y firmado con éxito!"
+echo "📍 APK Fase 5 (v2.0.0): /home/izaguirre/Descargas/ControlDeGastos_v2.0.0_fase5.apk"
 echo "📍 APK Fase 2 conservado en: /home/izaguirre/Descargas/ControlDeGastos_v1.5.0_fase2.apk"
 echo "📍 APK Fase 1 conservado en: /home/izaguirre/Descargas/ControlDeGastos_v1.4.0_fase1.apk"
 echo "📍 APK Estable v1.3.0 conservado en: /home/izaguirre/Descargas/ControlDeGastos_v1.3.0_estable.apk"

@@ -3154,6 +3154,48 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         setSetting("hide_amounts_lockscreen", enabled ? "1" : "0");
     }
 
+    // -------------------- PHASE 5: LOCAL ANALYTICS SUGGESTIONS & CATEGORY FIXES --------------------
+
+    public void updateTransactionCategory(long txId, String newCategory, String txType) {
+        if (txId <= 0 || newCategory == null || newCategory.trim().isEmpty()) return;
+        String cleanCat = newCategory.trim();
+        SQLiteDatabase db = this.getWritableDatabase();
+        long catId = ensureCategoryExistsInternal(db, cleanCat, txType != null ? txType : Transaction.TYPE_EXPENSE);
+        ContentValues cv = new ContentValues();
+        cv.put("category", cleanCat);
+        cv.put("category_id", catId);
+        db.update(TABLE_TRANSACTIONS, cv, "id = ?", new String[]{String.valueOf(txId)});
+    }
+
+    public Set<String> getIgnoredAnalyticsSuggestionKeys() {
+        Set<String> set = new HashSet<>();
+        String raw = getSetting("ignored_analytics_suggestions", "");
+        if (raw == null || raw.trim().isEmpty()) return set;
+        String[] parts = raw.split("\\|");
+        for (String p : parts) {
+            if (p != null && !p.trim().isEmpty()) {
+                set.add(p.trim());
+            }
+        }
+        return set;
+    }
+
+    public void ignoreAnalyticsSuggestion(String suggestionKey) {
+        if (suggestionKey == null || suggestionKey.trim().isEmpty()) return;
+        Set<String> keys = getIgnoredAnalyticsSuggestionKeys();
+        keys.add(suggestionKey.trim());
+        StringBuilder sb = new StringBuilder();
+        for (String k : keys) {
+            if (sb.length() > 0) sb.append("|");
+            sb.append(k);
+        }
+        setSetting("ignored_analytics_suggestions", sb.toString());
+    }
+
+    public void clearIgnoredAnalyticsSuggestions() {
+        setSetting("ignored_analytics_suggestions", "");
+    }
+
     // -------------------- HELPER DATES --------------------
 
     public static String getCurrentDateTime() {

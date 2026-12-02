@@ -117,6 +117,23 @@ public final class MoneyUtils {
         return BigDecimal.valueOf(minor, clampScale(scale));
     }
 
+    public static double minorToLegacyDouble(long minor, int scale) {
+        return minorToMajor(minor, scale).doubleValue();
+    }
+
+    public static long parseStrictPositiveMinor(String raw, int scale) {
+        return parsePositiveMajorToMinor(raw, scale);
+    }
+
+    public static BigDecimal parsePositiveRateOrOne(String rateStr) {
+        if (rateStr == null || rateStr.trim().isEmpty()) return BigDecimal.ONE;
+        try {
+            return parsePositiveRate(rateStr);
+        } catch (Exception e) {
+            return BigDecimal.ONE;
+        }
+    }
+
     public static BigDecimal parsePositiveRate(String rateStr) {
         BigDecimal rate = parseDecimalStrict(rateStr);
         if (rate.compareTo(MIN_EXCHANGE_RATE) < 0 || rate.compareTo(MAX_EXCHANGE_RATE) > 0) {

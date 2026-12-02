@@ -1,5 +1,28 @@
 # Changelog — Control de Gastos Argon
 
+## [2.0.0] — 2026-12-02 (Rama `mejoras-chatgpt-fase1`)
+Implementación completa de **Fase 5: Analítica Financiera Local 100% Offline** (Sección 7 de la especificación técnica):
+
+### 7.1 Estadísticas Diarias, Medias Móviles y Comparativa Normalizada (`LocalAnalyticsEngine.java`)
+- Cálculo exacto de **media**, **mediana** y **desviación estándar de gasto diario** explicitando tanto **población ($\sigma$, denominador $N$)** como **muestra ($s$, denominador $N-1$)**, incluyendo explícitamente todos los **días sin gasto (`0`)** dentro del intervalo de 30 días y excluyendo ingresos/transferencias.
+- **Medias móviles de 7 y 30 días** (con reporte `N/D` cuando la ventana no está completa para evitar falsa precisión).
+- **Comparativa mensual normalizada** cuando el mes actual está incompleto: compara la misma ventana `días 1..hoy` frente al mes anterior y el ritmo diario actual frente al mes anterior completo, controlando estrictamente divisiones por cero (`N/D` si denominador es `0`).
+
+### 7.2 Detección Robusta de Gastos Inusuales por Categoría (Tukey IQR)
+- Implementación exacta de cuartiles interpolados ($Q_1$, $Q_3$, $\text{IQR} = Q_3 - Q_1$) y umbral superior $Q_3 + 1.5 \times \text{IQR}$ por categoría.
+- Exige **muestra mínima de 10 registros comparables** por categoría (`DEFAULT_MIN_IQR_SAMPLE = 10`); las categorías con menos registros se reportan explícitamente como **evidencia insuficiente**.
+- Los resultados se muestran como **sugerencias estadísticas locales (no fraude confirmado)**, con acciones para **corregir categoría** o **ignorar**.
+
+### 7.3 Resumen Ejecutivo Local y Sugerencias Explicables
+- Nuevo panel en la pestaña **Análisis** (`MainActivity.java` + `activity_main.xml`) con:
+  - Top categorías del mes con participación `%` y variación frente al período comparable.
+  - Comercios frecuentes en los últimos 30 días (`≥ 2` visitas) con conteo, total y ticket promedio.
+  - Desglose de gastos fijos/recurrentes vs. variables y tendencia de ritmo (`MA7 vs MA30`: `Acelerando` / `Estable` / `Bajando`).
+  - Sugerencias explicables de reclasificación para gastos en `General`/`Compras` (basadas en `merchant_rules`, historial local y heurística determinística offline), con botones **Aplicar y aprender**, **Ignorar** (persistido en `settings.ignored_analytics_suggestions`) y **Restaurar ignoradas**, sin IA en la nube ni recomendaciones de endeudamiento o inversión.
+- Corregidos helpers de compatibilidad en `MoneyUtils.java` (`minorToLegacyDouble`, `parseStrictPositiveMinor`, `parsePositiveRateOrOne`) y `ScrollView` en `MainActivity.java` para compilación completa con `build_apk.sh`.
+
+---
+
 ## [1.7.0-fase4] — 2026-12-02 (Rama `mejoras-chatgpt-fase1`)
 Integración completa de **Mascota Financiera (`mascota_financiera.patch`)**, **Rediseño Gráfico Argon Pets (`DESIGN_v2.md`)** y **Fase 4: Planificación, Metas de Ahorro, Calendario Financiero y Proyecciones 30/60/90 días** (Sección 6 de la especificación técnica):
 

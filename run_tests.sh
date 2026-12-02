@@ -30,13 +30,16 @@ mkdir -p test_bin
     src/com/controlgastos/argon/SavingsGoalItem.java \
     src/com/controlgastos/argon/GoalContributionItem.java \
     src/com/controlgastos/argon/FinancialPlanningUtils.java \
+    src/com/controlgastos/argon/LocalAnalyticsEngine.java \
     tests/Phase1TestSuite.java \
     tests/Phase2TestSuite.java \
     tests/Phase3TestSuite.java \
-    tests/Phase4TestSuite.java
+    tests/Phase4TestSuite.java \
+    tests/Phase5TestSuite.java
 
 "$JAVA" -cp test_bin com.controlgastos.argon.Phase1TestSuite
 "$JAVA" -cp test_bin com.controlgastos.argon.Phase2TestSuite
 "$JAVA" -cp test_bin com.controlgastos.argon.Phase3TestSuite
 "$JAVA" -cp test_bin com.controlgastos.argon.Phase4TestSuite
+"$JAVA" -cp test_bin com.controlgastos.argon.Phase5TestSuite
 rm -rf test_bin
