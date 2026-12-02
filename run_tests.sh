@@ -62,6 +62,7 @@ CORE_SOURCES=(
     src/com/controlgastos/argon/domain/TransactionsPageSnapshot.java
     src/com/controlgastos/argon/domain/ContrastUtils.java
     src/com/controlgastos/argon/presentation/DomainInvalidationBus.java
+    src/com/controlgastos/argon/backup/CloudSafBackupPolicy.java
 )
 
 EXISTING_CORE=()

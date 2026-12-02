@@ -38,6 +38,7 @@ import android.widget.TimePicker;
 import android.widget.Toast;
 
 import com.controlgastos.argon.backup.BackupCoordinator;
+import com.controlgastos.argon.backup.CloudSafBackupPolicy;
 import com.controlgastos.argon.data.FinanceRepository;
 import com.controlgastos.argon.data.SqliteFinanceRepository;
 import com.controlgastos.argon.domain.DashboardSnapshot;
@@ -72,6 +73,7 @@ public class MainActivity extends Activity {
     private static final int REQ_EXPORT_BACKUP_FILE = 5001;
     private static final int REQ_IMPORT_BACKUP_FILE = 5002;
     private static final int REQ_EXPORT_CSV_FILE = 5003;
+    private static final int REQ_EXPORT_CLOUD_SAF_BACKUP = 5004;
     private static final int REQ_POST_NOTIFICATIONS = 7001;
 
     private DatabaseHelper db;
@@ -156,13 +158,15 @@ public class MainActivity extends Activity {
     private TextView tvRecurringDailyStatus;
     private LinearLayout llFixedList, llRemindersList;
 
-    // Backup, Restore & CSV Export Views (Phase 3 + Phase 6 snapshot controls)
-    private TextView tvBackupSummaryStats, tvBackupStatus, tvBackupPrivacyNotice, tvLocalSnapshotsInfo;
+    // Backup, Restore & CSV Export Views (Phase 3 + Phase 6 snapshot controls + Phase 9 SAF Cloud)
+    private TextView tvBackupSummaryStats, tvBackupStatus, tvBackupPrivacyNotice, tvLocalSnapshotsInfo, tvCloudSafLastBackup;
     private CheckBox cbEncryptBackup;
-    private EditText etBackupPassword;
+    private EditText etBackupPassword, etCloudSafPassword;
     private RadioButton rbRestoreMerge, rbRestoreReplace;
     private Button btnExportBackupFile, btnShareBackupFile, btnImportBackupFile, btnRestoreFromText, btnRevertLastRestore, btnClearLocalSnapshots;
+    private Button btnCloudSafExport, btnCloudSafImport, btnCloudSafHistory;
     private Button btnExportCsvFile, btnShareCsvFile;
+    private List<CloudSafBackupPolicy.CloudBackupRecord> cachedCloudSafHistory = new ArrayList<>();
 
     // Settings Views
     private Button btnSettingsOpenAccess, btnSettingsSimulateTest, btnSettingsSimulateTransport, btnSettingsSetLimit;
@@ -551,6 +555,11 @@ public class MainActivity extends Activity {
         btnRevertLastRestore = (Button) findViewById(R.id.btnRevertLastRestore);
         tvLocalSnapshotsInfo = (TextView) findViewById(R.id.tvLocalSnapshotsInfo);
         btnClearLocalSnapshots = (Button) findViewById(R.id.btnClearLocalSnapshots);
+        tvCloudSafLastBackup = (TextView) findViewById(R.id.tvCloudSafLastBackup);
+        etCloudSafPassword = (EditText) findViewById(R.id.etCloudSafPassword);
+        btnCloudSafExport = (Button) findViewById(R.id.btnCloudSafExport);
+        btnCloudSafImport = (Button) findViewById(R.id.btnCloudSafImport);
+        btnCloudSafHistory = (Button) findViewById(R.id.btnCloudSafHistory);
         btnExportCsvFile = (Button) findViewById(R.id.btnExportCsvFile);
         btnShareCsvFile = (Button) findViewById(R.id.btnShareCsvFile);
 
@@ -878,6 +887,21 @@ public class MainActivity extends Activity {
         if (btnClearLocalSnapshots != null) {
             btnClearLocalSnapshots.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) { confirmClearLocalSnapshots(); }
+            });
+        }
+        if (btnCloudSafExport != null) {
+            btnCloudSafExport.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { startExportCloudSafBackup(); }
+            });
+        }
+        if (btnCloudSafImport != null) {
+            btnCloudSafImport.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { startImportBackupFile(); }
+            });
+        }
+        if (btnCloudSafHistory != null) {
+            btnCloudSafHistory.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { showCloudSafHistoryDialog(); }
             });
         }
 
@@ -1812,11 +1836,66 @@ public class MainActivity extends Activity {
                 if (btnClearLocalSnapshots != null) {
                     btnClearLocalSnapshots.setVisibility(res.localSnapshotCount > 0 ? View.VISIBLE : View.GONE);
                 }
+                cachedCloudSafHistory = res.cloudSafHistory != null
+                        ? new ArrayList<>(res.cloudSafHistory) : new ArrayList<CloudSafBackupPolicy.CloudBackupRecord>();
+                if (tvCloudSafLastBackup != null) {
+                    tvCloudSafLastBackup.setText(res.lastCloudSafBackupAt != null && !res.lastCloudSafBackupAt.isEmpty()
+                            ? ("✅ Última copia .argonbackup confirmada: " + res.lastCloudSafBackupAt
+                                + " (" + cachedCloudSafHistory.size() + " registro(s) en historial)")
+                            : "Última copia .argonbackup confirmada: Ninguna todavía");
+                }
+                if (btnCloudSafHistory != null) {
+                    btnCloudSafHistory.setVisibility(cachedCloudSafHistory.isEmpty() ? View.GONE : View.VISIBLE);
+                }
             }
 
             @Override
             public void onError(Exception error) {}
         });
+    }
+
+    private void startExportCloudSafBackup() {
+        if (etCloudSafPassword == null) return;
+        char[] pwd = etCloudSafPassword.getText().toString().toCharArray();
+        try {
+            CloudSafBackupPolicy.validateCloudExportPassword(pwd);
+        } catch (IllegalArgumentException e) {
+            etCloudSafPassword.setError(e.getMessage());
+            etCloudSafPassword.requestFocus();
+            return;
+        } finally {
+            Arrays.fill(pwd, '\0');
+        }
+
+        try {
+            String compact = new SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(new Date());
+            String fileName = CloudSafBackupPolicy.suggestCloudBackupFilename(compact);
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/octet-stream");
+            intent.putExtra(Intent.EXTRA_TITLE, fileName);
+            startActivityForResult(intent, REQ_EXPORT_CLOUD_SAF_BACKUP);
+        } catch (Exception e) {
+            tvBackupStatus.setText("❌ No hay un proveedor de documentos compatible disponible: " + e.getMessage());
+            Toast.makeText(this, "No se encontró selector SAF disponible en este dispositivo.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void showCloudSafHistoryDialog() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Últimas copias .argonbackup verificadas (máx. ")
+          .append(CloudSafBackupPolicy.MAX_HISTORY_RECORDS)
+          .append(" registros locales; Argon nunca borra archivos en tu nube):\n\n");
+        for (CloudSafBackupPolicy.CloudBackupRecord r : cachedCloudSafHistory) {
+            sb.append("• ").append(r.timestamp)
+              .append("\n  Archivo: ").append(r.fileName)
+              .append(" (").append(r.bytes).append(" bytes • cifrado v").append(r.cryptoVersion).append(")\n\n");
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("☁️ Historial de Copias Confirmadas")
+                .setMessage(sb.toString().trim())
+                .setPositiveButton("Cerrar", null)
+                .show();
     }
 
     private char[] getOptionalExportPasswordOrValidate() {
@@ -2177,12 +2256,49 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) {
+            if (requestCode == REQ_EXPORT_CLOUD_SAF_BACKUP || requestCode == REQ_IMPORT_BACKUP_FILE
+                    || requestCode == REQ_EXPORT_BACKUP_FILE) {
+                if (tvBackupStatus != null) {
+                    tvBackupStatus.setText("ℹ️ Operación cancelada por el usuario. Tus datos no fueron modificados.");
+                }
+            }
             return;
         }
 
         Uri uri = data.getData();
 
-        if (requestCode == REQ_EXPORT_BACKUP_FILE) {
+        if (requestCode == REQ_EXPORT_CLOUD_SAF_BACKUP) {
+            char[] pwd = etCloudSafPassword != null ? etCloudSafPassword.getText().toString().toCharArray() : new char[0];
+            try {
+                CloudSafBackupPolicy.validateCloudExportPassword(pwd);
+            } catch (IllegalArgumentException e) {
+                if (etCloudSafPassword != null) etCloudSafPassword.setError(e.getMessage());
+                Arrays.fill(pwd, '\0');
+                return;
+            }
+            tvBackupStatus.setText("⏳ Cifrando (.argonbackup v2) y verificando lectura en proveedor...");
+            backupCoordinator.exportEncryptedCloudSafAsync(uri, pwd,
+                    new AsyncTaskDispatcher.Callback<BackupCoordinator.CloudSafExportResult>() {
+                        @Override
+                        public void onSuccess(BackupCoordinator.CloudSafExportResult res) {
+                            if (isFinishing() || res == null) return;
+                            if (etCloudSafPassword != null) etCloudSafPassword.setText("");
+                            refreshBackupView();
+                            tvBackupStatus.setText("✅ Copia .argonbackup verificada (" + res.fileName
+                                    + " • " + res.writtenBytes + " bytes • " + res.timestamp + ")");
+                            Toast.makeText(MainActivity.this,
+                                    "☁️ Copia cifrada .argonbackup verificada con éxito.", Toast.LENGTH_LONG).show();
+                        }
+
+                        @Override
+                        public void onError(Exception e) {
+                            if (isFinishing()) return;
+                            tvBackupStatus.setText("❌ " + e.getMessage());
+                            Toast.makeText(MainActivity.this, e.getMessage(), Toast.LENGTH_LONG).show();
+                        }
+                    });
+            Arrays.fill(pwd, '\0');
+        } else if (requestCode == REQ_EXPORT_BACKUP_FILE) {
             char[] pwd = getOptionalExportPasswordOrValidate();
             if (pwd != null && pwd.length == 0) return;
             tvBackupStatus.setText(pwd != null ? "⏳ Cifrando y guardando respaldo..." : "⏳ Guardando respaldo...");
