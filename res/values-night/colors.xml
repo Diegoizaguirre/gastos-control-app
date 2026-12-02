@@ -1,22 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Phase 7 Argon Visual System — Dark Theme Tokens (WCAG 2.1 verified) -->
-    <color name="primary">#5540B8</color>
+    <!-- Phase 7 Argon Visual System — Dark Theme Tokens (WCAG 2.1 AA/AAA verified) -->
+    <!-- Button fills stay deep so white text maintains >= 6:1 contrast; text accents use bright tints -->
+    <color name="primary">#6246D8</color>
+    <color name="primary_shadow">#4630A8</color>
     <color name="primary_dark">#A995FF</color>
     <color name="primary_soft">#282D40</color>
     <color name="primary_border">#3D4360</color>
     <color name="surface_secondary">#282D40</color>
+    <color name="gradient_start">#4A34A8</color>
+    <color name="gradient_end">#2E206E</color>
 
     <color name="income">#16835D</color>
     <color name="income_dark">#51D9A2</color>
     <color name="income_shadow">#0E553C</color>
     <color name="income_soft">#163029</color>
+    <color name="income_border">#245946</color>
     <color name="income_on_fill">#FFFFFF</color>
 
     <color name="expense">#C53D52</color>
     <color name="expense_dark">#FF8294</color>
     <color name="expense_shadow">#872334</color>
     <color name="expense_soft">#361C24</color>
+    <color name="expense_border">#6E3240</color>
     <color name="expense_on_fill">#FFFFFF</color>
 
     <color name="reward">#F4B740</color>
@@ -28,6 +34,10 @@
     <color name="info">#91B8FF</color>
     <color name="info_dark">#91B8FF</color>
     <color name="info_soft">#1A2842</color>
+    <color name="info_border">#2E4A73</color>
+
+    <color name="warning">#F4B740</color>
+    <color name="warning_dark">#F4B740</color>
 
     <color name="background">#10121C</color>
     <color name="surface">#1C2030</color>
@@ -37,9 +47,9 @@
     <color name="border">#363C54</color>
     <color name="progress_track">#282D40</color>
 
-    <!-- Backward-compatible argon_* aliases for system dark mode -->
+    <!-- Backward-compatible argon_* aliases for dark mode (high contrast on #1C2030 / #282D40) -->
     <color name="argon_primary">#A995FF</color>
-    <color name="argon_primary_dark">#5540B8</color>
+    <color name="argon_primary_dark">#A995FF</color>
     <color name="argon_primary_light">#282D40</color>
     <color name="argon_accent">#91B8FF</color>
     <color name="argon_success">#51D9A2</color>
@@ -50,11 +60,11 @@
     <color name="argon_warning_light">#332814</color>
     <color name="argon_info">#91B8FF</color>
     <color name="argon_dark">#F1F2FA</color>
-    <color name="argon_dark_header">#5540B8</color>
+    <color name="argon_dark_header">#4A34A8</color>
     <color name="argon_background">#10121C</color>
     <color name="argon_card">#1C2030</color>
     <color name="argon_text_title">#F1F2FA</color>
-    <color name="argon_text_body">#AAB0C4</color>
+    <color name="argon_text_body">#D5D9EA</color>
     <color name="argon_text_muted">#AAB0C4</color>
     <color name="argon_border">#363C54</color>
     <color name="argon_wallet_badge">#91B8FF</color>

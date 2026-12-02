@@ -91,6 +91,10 @@ public class Phase7TestSuite {
         assertContrastAa("Ingreso oscuro #51D9A2 sobre superficie", "#51D9A2", "#1C2030");
         assertContrastAa("Gasto oscuro #FF8294 sobre superficie", "#FF8294", "#1C2030");
         assertContrastAa("Info oscuro #91B8FF sobre superficie", "#91B8FF", "#1C2030");
+        assertContrastAa("Botón primario oscuro #6246D8 con texto blanco", "#FFFFFF", "#6246D8");
+        assertContrastAa("Sombra/presionado primario oscuro #4630A8 con texto blanco", "#FFFFFF", "#4630A8");
+        assertContrastAa("Cuerpo oscuro #D5D9EA sobre superficie #1C2030", "#D5D9EA", "#1C2030");
+        assertContrastAa("Alerta oscuro #F4B740 sobre superficie #1C2030", "#F4B740", "#1C2030");
         assertContrastAa("Texto oscuro sobre recompensa ámbar en modo oscuro", "#20243A", "#F4B740");
     }
 

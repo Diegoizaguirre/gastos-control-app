@@ -1,5 +1,13 @@
 # Changelog — Control de Gastos Argon
 
+## [3.0.2] — 2026-12-02 (Rama `fases-8-9-10-argon-v3.0`, `versionCode=17`)
+- **Corrección integral de Modo Claro y Modo Oscuro (contraste y ventanas):**
+  - `MainActivity.attachBaseContext` + `applyOverrideConfiguration` ahora fija explícitamente `UI_MODE_NIGHT_NO` (cuando el Modo Oscuro de la app está desactivado) o `UI_MODE_NIGHT_YES` (cuando está activado), sincronizado con SQLite y `SharedPreferences`, evitando que el tema oscuro del sistema Android oscurezca tarjetas o ventanas cuando el interruptor interno está apagado.
+  - Nuevos temas nativos separados `AppTheme.Light` (`ArgonAlertDialogLight`) y `AppTheme.Dark` (`ArgonAlertDialogDark`) aplicados antes de `super.onCreate` con `recreate()` automático al alternar **Modo Oscuro** en **Perfil**, corrigiendo contraste en diálogos, entradas (`EditText`), `Spinner`, `CheckBox`, `RadioButton` y `Switch`.
+  - Corregido contraste de `values-night/colors.xml` (`argon_primary_dark` → `#A995FF`, `argon_text_body` → `#D5D9EA`, `primary` → `#6246D8` con `primary_shadow` `#4630A8`, bordes semánticos oscuros para tarjetas) y eliminados colores oscuros fijos en `MainActivity`, `FinancialPet`, `activity_main.xml` y `dialog_simulate_wallet.xml`.
+
+---
+
 ## [3.0.1] — 2026-12-02 (Rama `fases-8-9-10-argon-v3.0`, `versionCode=16`)
 - **Corrección Fase 9 (`CloudSafBackupPolicy.verifyEncryptedEnvelopeBytes`):** alineados los nombres de campos verificados en la lectura post-escritura SAF (`salt_b64`, `iv_b64`, `ciphertext_b64`) con el sobre cifrado real generado por `BackupManager.createBackupJson`, evitando un falso fallo de verificación al exportar respaldos `.argonbackup` cifrados.
 

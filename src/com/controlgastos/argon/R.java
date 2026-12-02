@@ -11,83 +11,97 @@ public final class R {
     public static final class attr {
     }
     public static final class color {
-        public static final int argon_accent=0x7f060023;
-        public static final int argon_background=0x7f06002d;
-        public static final int argon_border=0x7f060032;
-        public static final int argon_card=0x7f06002e;
-        public static final int argon_danger=0x7f060026;
-        public static final int argon_danger_light=0x7f060027;
-        public static final int argon_dark=0x7f06002b;
-        /**  Phase 7 Argon Dark Palette Tokens (also mirrored in res/values-night/colors.xml) 
+        public static final int argon_accent=0x7f060029;
+        public static final int argon_background=0x7f060033;
+        public static final int argon_border=0x7f060038;
+        public static final int argon_card=0x7f060034;
+        public static final int argon_danger=0x7f06002c;
+        public static final int argon_danger_light=0x7f06002d;
+        public static final int argon_dark=0x7f060031;
+        public static final int argon_dark_bg=0x7f060042;
+        public static final int argon_dark_border=0x7f060045;
+        public static final int argon_dark_expense=0x7f06004c;
+        public static final int argon_dark_header=0x7f060032;
+        public static final int argon_dark_income=0x7f06004b;
+        public static final int argon_dark_info=0x7f06004d;
+        public static final int argon_dark_primary=0x7f060049;
+        public static final int argon_dark_primary_fill=0x7f06004a;
+        public static final int argon_dark_surface=0x7f060043;
+        public static final int argon_dark_surface_secondary=0x7f060044;
+        public static final int argon_dark_text_muted=0x7f060048;
+        public static final int argon_dark_text_primary=0x7f060046;
+        public static final int argon_dark_text_secondary=0x7f060047;
+        public static final int argon_info=0x7f060030;
+        /**  Phase 7 Argon Light/Dark Explicit Theme Tokens (never inverted cross-mode) 
          */
-        public static final int argon_dark_bg=0x7f060036;
-        public static final int argon_dark_border=0x7f060039;
-        public static final int argon_dark_expense=0x7f06003f;
-        public static final int argon_dark_header=0x7f06002c;
-        public static final int argon_dark_income=0x7f06003e;
-        public static final int argon_dark_info=0x7f060040;
-        public static final int argon_dark_primary=0x7f06003d;
-        public static final int argon_dark_surface=0x7f060037;
-        public static final int argon_dark_surface_secondary=0x7f060038;
-        public static final int argon_dark_text_muted=0x7f06003c;
-        public static final int argon_dark_text_primary=0x7f06003a;
-        public static final int argon_dark_text_secondary=0x7f06003b;
-        public static final int argon_info=0x7f06002a;
+        public static final int argon_light_bg=0x7f06003c;
+        public static final int argon_light_primary=0x7f060040;
+        public static final int argon_light_primary_dark=0x7f060041;
+        public static final int argon_light_surface=0x7f06003d;
+        public static final int argon_light_text_primary=0x7f06003e;
+        public static final int argon_light_text_secondary=0x7f06003f;
         /**  Backward-compatible argon_* aliases preserved across XML and Java 
- Backward-compatible argon_* aliases for system dark mode 
+ Backward-compatible argon_* aliases for dark mode (high contrast on #1C2030 / #282D40) 
          */
-        public static final int argon_primary=0x7f060020;
-        public static final int argon_primary_dark=0x7f060021;
-        public static final int argon_primary_light=0x7f060022;
-        public static final int argon_success=0x7f060024;
-        public static final int argon_success_light=0x7f060025;
-        public static final int argon_text_body=0x7f060030;
-        public static final int argon_text_muted=0x7f060031;
-        public static final int argon_text_title=0x7f06002f;
-        public static final int argon_wallet_badge=0x7f060033;
-        public static final int argon_warning=0x7f060028;
-        public static final int argon_warning_light=0x7f060029;
-        public static final int background=0x7f060019;
-        public static final int border=0x7f06001e;
-        public static final int expense=0x7f06000a;
-        public static final int expense_dark=0x7f06000b;
-        public static final int expense_on_fill=0x7f06000e;
-        public static final int expense_shadow=0x7f06000c;
-        public static final int expense_soft=0x7f06000d;
-        public static final int income=0x7f060005;
-        public static final int income_dark=0x7f060006;
-        public static final int income_on_fill=0x7f060009;
-        public static final int income_shadow=0x7f060007;
-        public static final int income_soft=0x7f060008;
+        public static final int argon_primary=0x7f060026;
+        public static final int argon_primary_dark=0x7f060027;
+        public static final int argon_primary_light=0x7f060028;
+        public static final int argon_success=0x7f06002a;
+        public static final int argon_success_light=0x7f06002b;
+        public static final int argon_text_body=0x7f060036;
+        public static final int argon_text_muted=0x7f060037;
+        public static final int argon_text_title=0x7f060035;
+        public static final int argon_wallet_badge=0x7f060039;
+        public static final int argon_warning=0x7f06002e;
+        public static final int argon_warning_light=0x7f06002f;
+        public static final int background=0x7f06001f;
+        public static final int border=0x7f060024;
+        public static final int expense=0x7f06000e;
+        public static final int expense_border=0x7f060012;
+        public static final int expense_dark=0x7f06000f;
+        public static final int expense_on_fill=0x7f060013;
+        public static final int expense_shadow=0x7f060010;
+        public static final int expense_soft=0x7f060011;
+        public static final int gradient_end=0x7f060007;
+        public static final int gradient_start=0x7f060006;
+        public static final int income=0x7f060008;
+        public static final int income_border=0x7f06000c;
+        public static final int income_dark=0x7f060009;
+        public static final int income_on_fill=0x7f06000d;
+        public static final int income_shadow=0x7f06000a;
+        public static final int income_soft=0x7f06000b;
         /**  #3975D5 for charts/large graphics (4.49:1 >= 3.0); #2B5DB0 for normal body text (6.49:1 >= 4.5) 
          */
-        public static final int info=0x7f060014;
-        public static final int info_dark=0x7f060015;
-        public static final int info_soft=0x7f060016;
+        public static final int info=0x7f060019;
+        public static final int info_border=0x7f06001c;
+        public static final int info_dark=0x7f06001a;
+        public static final int info_soft=0x7f06001b;
         /**  Phase 7 Argon Visual System — Consolidated Light Tokens (WCAG 2.1 verified) 
- Phase 7 Argon Visual System — Dark Theme Tokens (WCAG 2.1 verified) 
+ Phase 7 Argon Visual System — Dark Theme Tokens (WCAG 2.1 AA/AAA verified) 
+ Button fills stay deep so white text maintains >= 6:1 contrast; text accents use bright tints 
          */
         public static final int primary=0x7f060000;
-        public static final int primary_border=0x7f060003;
-        public static final int primary_dark=0x7f060001;
-        public static final int primary_soft=0x7f060002;
-        public static final int progress_track=0x7f06001f;
-        public static final int reward=0x7f06000f;
-        public static final int reward_dark=0x7f060010;
+        public static final int primary_border=0x7f060004;
+        public static final int primary_dark=0x7f060002;
+        public static final int primary_shadow=0x7f060001;
+        public static final int primary_soft=0x7f060003;
+        public static final int progress_track=0x7f060025;
+        public static final int reward=0x7f060014;
+        public static final int reward_dark=0x7f060015;
         /**  Dark text on amber reward surface: 8.51:1 WCAG AAA 
          */
-        public static final int reward_on_fill=0x7f060013;
-        public static final int reward_shadow=0x7f060011;
-        public static final int reward_soft=0x7f060012;
-        public static final int surface=0x7f06001a;
-        public static final int surface_secondary=0x7f060004;
-        public static final int text_muted=0x7f06001d;
-        public static final int text_primary=0x7f06001b;
-        public static final int text_secondary=0x7f06001c;
-        public static final int transparent=0x7f060035;
-        public static final int warning=0x7f060017;
-        public static final int warning_dark=0x7f060018;
-        public static final int white=0x7f060034;
+        public static final int reward_on_fill=0x7f060018;
+        public static final int reward_shadow=0x7f060016;
+        public static final int reward_soft=0x7f060017;
+        public static final int surface=0x7f060020;
+        public static final int surface_secondary=0x7f060005;
+        public static final int text_muted=0x7f060023;
+        public static final int text_primary=0x7f060021;
+        public static final int text_secondary=0x7f060022;
+        public static final int transparent=0x7f06003b;
+        public static final int warning=0x7f06001d;
+        public static final int warning_dark=0x7f06001e;
+        public static final int white=0x7f06003a;
     }
     public static final class dimen {
         public static final int button_relief=0x7f070008;
@@ -529,8 +543,12 @@ public final class R {
     }
     public static final class style {
         public static final int AppTheme=0x7f090000;
-        public static final int ArgonButton=0x7f090001;
-        public static final int ArgonCard=0x7f090002;
+        public static final int AppTheme_Dark=0x7f090002;
+        public static final int AppTheme_Light=0x7f090001;
+        public static final int ArgonAlertDialogDark=0x7f090004;
+        public static final int ArgonAlertDialogLight=0x7f090003;
+        public static final int ArgonButton=0x7f090005;
+        public static final int ArgonCard=0x7f090006;
     }
     public static final class xml {
         public static final int argon_summary_widget_info=0x7f050000;

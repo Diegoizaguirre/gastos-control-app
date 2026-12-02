@@ -3,5 +3,5 @@
     android:shape="rectangle">
     <solid android:color="@color/expense_soft" />
     <corners android:radius="18dp" />
-    <stroke android:width="1dp" android:color="#F7CFD3" />
+    <stroke android:width="1dp" android:color="@color/expense_border" />
 </shape>

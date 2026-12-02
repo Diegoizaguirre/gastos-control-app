@@ -216,12 +216,54 @@ public class MainActivity extends Activity {
         void onTransactionSaved(String txUuid);
     }
 
+    private static final String UI_PREFS_NAME = "argon_ui_prefs";
+    private static final String PREF_DARK_MODE = "dark_mode_enabled";
+    private boolean activeDarkMode = false;
+    private boolean recreatingForTheme = false;
+
+    private static boolean readDarkModePref(Context ctx) {
+        return ctx.getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(PREF_DARK_MODE, false);
+    }
+
+    private static void saveDarkModePref(Context ctx, boolean dark) {
+        ctx.getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(PREF_DARK_MODE, dark)
+                .commit();
+    }
+
+    @SuppressWarnings("deprecation")
+    private int getThemeColor(int resId) {
+        return getResources().getColor(resId);
+    }
+
+    @Override
+    protected void attachBaseContext(Context newBase) {
+        super.attachBaseContext(newBase);
+        activeDarkMode = readDarkModePref(newBase);
+        android.content.res.Configuration overrideCfg = new android.content.res.Configuration();
+        overrideCfg.uiMode = activeDarkMode
+                ? android.content.res.Configuration.UI_MODE_NIGHT_YES
+                : android.content.res.Configuration.UI_MODE_NIGHT_NO;
+        applyOverrideConfiguration(overrideCfg);
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        setTheme(activeDarkMode ? R.style.AppTheme_Dark : R.style.AppTheme_Light);
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_main);
 
         db = DatabaseHelper.getInstance(this);
+        boolean dbDark = db.isDarkModeEnabled();
+        if (dbDark != activeDarkMode) {
+            saveDarkModePref(this, dbDark);
+            recreatingForTheme = true;
+            recreate();
+            return;
+        }
+
+        setContentView(R.layout.activity_main);
         repository = new SqliteFinanceRepository(db);
         taskDispatcher = new AsyncTaskDispatcher();
         invalidationBus = new DomainInvalidationBus();
@@ -443,6 +485,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (recreatingForTheme || db == null) return;
         if (appLockManager.shouldPromptUnlock(db)) {
             appLockManager.launchDeviceCredentialPrompt(this);
             return;
@@ -456,7 +499,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        appLockManager.markBackgrounded();
+        if (!recreatingForTheme) {
+            appLockManager.markBackgrounded();
+        }
     }
 
     @Override
@@ -714,11 +759,10 @@ public class MainActivity extends Activity {
         }
         activeTabIndex = index;
 
-        boolean dark = db != null && db.isDarkModeEnabled();
         int activeBg = R.drawable.bg_button_primary;
         int inactiveBg = R.drawable.bg_button_secondary;
         int activeText = Color.WHITE;
-        int inactiveText = dark ? Color.parseColor("#5540B8") : Color.parseColor("#5540B8");
+        int inactiveText = getThemeColor(R.color.primary_dark);
 
         tabDashboard.setBackgroundResource(index == 0 ? activeBg : inactiveBg);
         tabDashboard.setTextColor(index == 0 ? activeText : inactiveText);
@@ -1079,7 +1123,13 @@ public class MainActivity extends Activity {
                 @Override public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
                     if (suppressSettingsCheckboxCallbacks) return;
                     db.setDarkModeEnabled(isChecked);
-                    applyThemeMode();
+                    saveDarkModePref(MainActivity.this, isChecked);
+                    if (isChecked != activeDarkMode) {
+                        recreatingForTheme = true;
+                        recreate();
+                    } else {
+                        applyThemeMode();
+                    }
                 }
             });
         }
@@ -1287,18 +1337,19 @@ public class MainActivity extends Activity {
     private void setHistoryFilter(String filter) {
         currentFilterType = filter;
         historyPageLimit = TransactionsPageSnapshot.DEFAULT_PAGE_SIZE;
+        int inactiveChipText = getThemeColor(R.color.text_primary);
         btnFilterAll.setBackgroundResource("ALL".equals(filter) ? R.drawable.bg_button_primary : R.drawable.bg_card);
-        btnFilterAll.setTextColor("ALL".equals(filter) ? Color.WHITE : Color.parseColor("#525F7F"));
+        btnFilterAll.setTextColor("ALL".equals(filter) ? Color.WHITE : inactiveChipText);
         btnFilterExpense.setBackgroundResource("EXPENSE".equals(filter) ? R.drawable.bg_button_expense : R.drawable.bg_card);
-        btnFilterExpense.setTextColor("EXPENSE".equals(filter) ? Color.WHITE : Color.parseColor("#525F7F"));
+        btnFilterExpense.setTextColor("EXPENSE".equals(filter) ? Color.WHITE : inactiveChipText);
         btnFilterIncome.setBackgroundResource("INCOME".equals(filter) ? R.drawable.bg_button_income : R.drawable.bg_card);
-        btnFilterIncome.setTextColor("INCOME".equals(filter) ? Color.WHITE : Color.parseColor("#525F7F"));
+        btnFilterIncome.setTextColor("INCOME".equals(filter) ? Color.WHITE : inactiveChipText);
         if (btnFilterTransfers != null) {
             btnFilterTransfers.setBackgroundResource("TRANSFER".equals(filter) ? R.drawable.bg_button_primary : R.drawable.bg_card);
-            btnFilterTransfers.setTextColor("TRANSFER".equals(filter) ? Color.WHITE : Color.parseColor("#525F7F"));
+            btnFilterTransfers.setTextColor("TRANSFER".equals(filter) ? Color.WHITE : inactiveChipText);
         }
         btnFilterWallet.setBackgroundResource("GOOGLE_WALLET".equals(filter) ? R.drawable.bg_button_primary : R.drawable.bg_card);
-        btnFilterWallet.setTextColor("GOOGLE_WALLET".equals(filter) ? Color.WHITE : Color.parseColor("#525F7F"));
+        btnFilterWallet.setTextColor("GOOGLE_WALLET".equals(filter) ? Color.WHITE : inactiveChipText);
         refreshHistoryView();
     }
 
@@ -1344,7 +1395,7 @@ public class MainActivity extends Activity {
 
         // 1. Net Worth (Assets − Credit Card Liabilities) + Liquid vs Card Debt breakdown
         tvTotalBalance.setText(MoneyUtils.formatMoneyWithCode(snap.netWorthBaseMinor, defCur.scale, defCur.symbol, defCur.code));
-        tvTotalBalance.setTextColor(Color.parseColor(snap.netWorthBaseMinor < 0 ? "#C53D52" : "#5540B8"));
+        tvTotalBalance.setTextColor(getThemeColor(snap.netWorthBaseMinor < 0 ? R.color.expense_dark : R.color.primary_dark));
 
         if (tvLiquidVsDebtSummary != null) {
             tvLiquidVsDebtSummary.setText("Liquidez en cuentas: "
@@ -1380,7 +1431,7 @@ public class MainActivity extends Activity {
             tvMonthSavingsRate.setText("Ahorro neto del mes: "
                     + MoneyUtils.formatMoney(snap.netSavingsMinor, defCur.scale, defCur.symbol)
                     + "  •  Tasa de ahorro: " + rateText);
-            tvMonthSavingsRate.setTextColor(Color.parseColor(snap.netSavingsMinor < 0 ? "#C53D52" : "#16835D"));
+            tvMonthSavingsRate.setTextColor(getThemeColor(snap.netSavingsMinor < 0 ? R.color.expense_dark : R.color.income_dark));
         }
 
         // 3. Budget Limit (exact BigDecimal ratio + daily available spend + explicit overbudget warning)
@@ -1397,28 +1448,28 @@ public class MainActivity extends Activity {
             if (generalBudget.isOverBudget) {
                 String overFmt = MoneyUtils.formatMoney(generalBudget.overBudgetMinor, defCur.scale, defCur.symbol);
                 tvBudgetStatus.setText("⚠️ ¡Sobregasto! Gastado: " + spentFmt + " / " + limitFmt + " (" + pctStr + "%) • Restante: -" + overFmt);
-                tvBudgetStatus.setTextColor(Color.parseColor("#C53D52"));
+                tvBudgetStatus.setTextColor(getThemeColor(R.color.expense_dark));
                 if (tvBudgetDailyAvailable != null) {
                     tvBudgetDailyAvailable.setText("Gasto diario disponible: " + MoneyUtils.formatMoney(0L, defCur.scale, defCur.symbol)
                             + " (límite excedido en " + overFmt + ")");
-                    tvBudgetDailyAvailable.setTextColor(Color.parseColor("#C53D52"));
+                    tvBudgetDailyAvailable.setTextColor(getThemeColor(R.color.expense_dark));
                     tvBudgetDailyAvailable.setVisibility(View.VISIBLE);
                 }
             } else {
                 String remFmt = MoneyUtils.formatMoney(generalBudget.remainingMinor, defCur.scale, defCur.symbol);
                 tvBudgetStatus.setText("Gastado: " + spentFmt + " de " + limitFmt + " (" + pctStr + "%) • Restante: " + remFmt);
-                tvBudgetStatus.setTextColor(Color.parseColor(generalBudget.reached80 ? "#B85C00" : "#62697D"));
+                tvBudgetStatus.setTextColor(getThemeColor(generalBudget.reached80 ? R.color.warning_dark : R.color.text_secondary));
                 if (tvBudgetDailyAvailable != null) {
                     String dailyFmt = MoneyUtils.formatMoney(generalBudget.dailyAvailableMinor, defCur.scale, defCur.symbol);
                     tvBudgetDailyAvailable.setText("Gasto diario disponible: " + dailyFmt + "/día (" + snap.remainingDaysInMonth + " día(s) restantes incl. hoy)");
-                    tvBudgetDailyAvailable.setTextColor(Color.parseColor("#5540B8"));
+                    tvBudgetDailyAvailable.setTextColor(getThemeColor(R.color.primary_dark));
                     tvBudgetDailyAvailable.setVisibility(View.VISIBLE);
                 }
             }
         } else {
             pbBudgetProgress.setProgress(0);
             tvBudgetStatus.setText("Límite mensual no configurado.");
-            tvBudgetStatus.setTextColor(Color.parseColor("#62697D"));
+            tvBudgetStatus.setTextColor(getThemeColor(R.color.text_secondary));
             if (tvBudgetDailyAvailable != null) tvBudgetDailyAvailable.setVisibility(View.GONE);
         }
 
@@ -1689,14 +1740,13 @@ public class MainActivity extends Activity {
             TextView emptyTv = new TextView(this);
             emptyTv.setText("No hay movimientos que coincidan con los filtros seleccionados.");
             emptyTv.setPadding(30, 40, 30, 40);
-            emptyTv.setTextColor(Color.parseColor("#62697D"));
+            emptyTv.setTextColor(getThemeColor(R.color.text_secondary));
             emptyTv.setGravity(android.view.Gravity.CENTER);
             llHistoryTransactions.addView(emptyTv);
             return;
         }
 
-        boolean dark = db.isDarkModeEnabled();
-        int groupHeaderColor = dark ? Color.parseColor("#AAB0C4") : Color.parseColor("#62697D");
+        int groupHeaderColor = getThemeColor(R.color.text_secondary);
         LayoutInflater inflater = LayoutInflater.from(this);
 
         for (TransactionsPageSnapshot.DateGroup group : snap.dateGroups) {
@@ -1754,17 +1804,18 @@ public class MainActivity extends Activity {
 
     private void refreshCategoriesView() {
         refreshAnalyticsTrend();
+        int inactiveCatText = getThemeColor(R.color.text_primary);
         btnCatPeriodMonth.setBackgroundResource(catFilterByMonth ? R.drawable.bg_button_primary : R.drawable.bg_card);
-        btnCatPeriodMonth.setTextColor(catFilterByMonth ? Color.WHITE : Color.parseColor("#525F7F"));
+        btnCatPeriodMonth.setTextColor(catFilterByMonth ? Color.WHITE : inactiveCatText);
         btnCatPeriodAll.setBackgroundResource(!catFilterByMonth ? R.drawable.bg_button_primary : R.drawable.bg_card);
-        btnCatPeriodAll.setTextColor(!catFilterByMonth ? Color.WHITE : Color.parseColor("#525F7F"));
+        btnCatPeriodAll.setTextColor(!catFilterByMonth ? Color.WHITE : inactiveCatText);
         llCatMonthSelector.setVisibility(catFilterByMonth ? View.VISIBLE : View.GONE);
 
         boolean isExpense = Transaction.TYPE_EXPENSE.equals(catCurrentType);
         btnCatTypeExpense.setBackgroundResource(isExpense ? R.drawable.bg_button_expense : R.drawable.bg_card);
-        btnCatTypeExpense.setTextColor(isExpense ? Color.WHITE : Color.parseColor("#525F7F"));
+        btnCatTypeExpense.setTextColor(isExpense ? Color.WHITE : inactiveCatText);
         btnCatTypeIncome.setBackgroundResource(!isExpense ? R.drawable.bg_button_income : R.drawable.bg_card);
-        btnCatTypeIncome.setTextColor(!isExpense ? Color.WHITE : Color.parseColor("#525F7F"));
+        btnCatTypeIncome.setTextColor(!isExpense ? Color.WHITE : inactiveCatText);
 
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM", Locale.US);
         SimpleDateFormat displaySdf = new SimpleDateFormat("MMMM yyyy", new Locale("es", "ES"));
@@ -1789,7 +1840,7 @@ public class MainActivity extends Activity {
                 : "TOTAL DE INGRESOS POR CATEGORÍA (" + defCur.code + ")");
         tvCatBannerSub.setText(summaries.size() + " categorías • " + totalItems + " movimientos agrupados");
         tvCatGrandTotal.setText((isExpense ? "-" : "+") + MoneyUtils.formatMoney(grandTotalMinor, defCur.scale, defCur.symbol));
-        tvCatGrandTotal.setTextColor(Color.parseColor(isExpense ? "#C53D52" : "#16835D"));
+        tvCatGrandTotal.setTextColor(getThemeColor(isExpense ? R.color.expense_dark : R.color.income_dark));
 
         llCategoriesList.removeAllViews();
         if (summaries.isEmpty()) {
@@ -1798,7 +1849,7 @@ public class MainActivity extends Activity {
                     ? "No hay gastos registrados en este periodo."
                     : "No hay ingresos registrados en este periodo.");
             emptyTv.setPadding(30, 40, 30, 40);
-            emptyTv.setTextColor(Color.parseColor("#62697D"));
+            emptyTv.setTextColor(getThemeColor(R.color.text_secondary));
             emptyTv.setGravity(android.view.Gravity.CENTER);
             llCategoriesList.addView(emptyTv);
             return;
@@ -1823,7 +1874,7 @@ public class MainActivity extends Activity {
             tvName.setText(cs.category);
             tvCount.setText(cs.count + (cs.count == 1 ? " movimiento" : " movimientos") + " • Toca para desglosar");
             tvTotal.setText((isExpense ? "-" : "+") + MoneyUtils.formatMoney(cs.totalAmountMinor, defCur.scale, defCur.symbol));
-            tvTotal.setTextColor(Color.parseColor(isExpense ? "#F5365C" : "#2DCE89"));
+            tvTotal.setTextColor(getThemeColor(isExpense ? R.color.expense_dark : R.color.income_dark));
 
             BigDecimal pct = grandTotalMinor > 0
                     ? BigDecimal.valueOf(cs.totalAmountMinor).multiply(new BigDecimal("100"))
@@ -2216,7 +2267,7 @@ public class MainActivity extends Activity {
         if (plan.isEmptyBackup && mode == BackupManager.MODE_REPLACE) {
             cbConfirmEmptyReplace.setText("Confirmo explícitamente que deseo restaurar un respaldo vacío.");
             cbConfirmEmptyReplace.setChecked(false);
-            cbConfirmEmptyReplace.setTextColor(Color.parseColor("#C53D52"));
+            cbConfirmEmptyReplace.setTextColor(getThemeColor(R.color.expense_dark));
             cbConfirmEmptyReplace.setTextSize(12);
             layout.addView(cbConfirmEmptyReplace);
         }
@@ -2493,17 +2544,17 @@ public class MainActivity extends Activity {
             tvIcon.setText("⇄");
             tvIcon.setContentDescription(isTransferOut ? "Transferencia de salida" : "Transferencia de entrada");
             tvIcon.setBackgroundResource(R.drawable.bg_button_primary);
-            tvAmount.setTextColor(Color.parseColor(isTransferOut ? "#5540B8" : "#2B5DB0"));
+            tvAmount.setTextColor(getThemeColor(isTransferOut ? R.color.primary_dark : R.color.info_dark));
         } else if (isExpense) {
             tvIcon.setText("▼");
             tvIcon.setContentDescription("Gasto");
             tvIcon.setBackgroundResource(R.drawable.bg_button_expense);
-            tvAmount.setTextColor(Color.parseColor("#C53D52"));
+            tvAmount.setTextColor(getThemeColor(R.color.expense_dark));
         } else {
             tvIcon.setText("▲");
             tvIcon.setContentDescription("Ingreso");
             tvIcon.setBackgroundResource(R.drawable.bg_button_income);
-            tvAmount.setTextColor(Color.parseColor("#16835D"));
+            tvAmount.setTextColor(getThemeColor(R.color.income_dark));
         }
 
         if (tvConverted != null) {
@@ -2607,7 +2658,7 @@ public class MainActivity extends Activity {
         tvInfo.setText("Fecha original: " + (existing.date != null ? existing.date : "")
                 + " • Moneda: " + existing.currencyCode);
         tvInfo.setTextSize(11);
-        tvInfo.setTextColor(Color.parseColor("#62697D"));
+        tvInfo.setTextColor(getThemeColor(R.color.text_secondary));
         layout.addView(tvInfo);
 
         final RadioGroup rgType = new RadioGroup(this);
@@ -2720,7 +2771,7 @@ public class MainActivity extends Activity {
             TextView emptyTv = new TextView(this);
             emptyTv.setText("No tienes gastos o ingresos fijos configurados.");
             emptyTv.setPadding(20, 20, 20, 20);
-            emptyTv.setTextColor(Color.parseColor("#8898AA"));
+            emptyTv.setTextColor(getThemeColor(R.color.text_secondary));
             llFixedList.addView(emptyTv);
         } else {
             String currentMonth = DatabaseHelper.getCurrentMonthYear();
@@ -2766,7 +2817,7 @@ public class MainActivity extends Activity {
                 final String ftSym = db.getCurrencySymbol(ft.currencyCode);
                 tvAmount.setText(MoneyUtils.formatSignedMoneyWithCode(
                         ft.amountMinor, ft.currencyScale, ftSym, ft.currencyCode, isExpense));
-                tvAmount.setTextColor(Color.parseColor(isExpense ? "#F5365C" : "#2DCE89"));
+                tvAmount.setTextColor(getThemeColor(isExpense ? R.color.expense_dark : R.color.income_dark));
                 btnAdvance.setBackgroundResource(isExpense ? R.drawable.bg_button_expense : R.drawable.bg_button_income);
 
                 btnAdvance.setOnClickListener(new View.OnClickListener() {
@@ -2843,7 +2894,7 @@ public class MainActivity extends Activity {
             TextView emptyTv = new TextView(this);
             emptyTv.setText("No tienes recordatorios activos.");
             emptyTv.setPadding(20, 20, 20, 20);
-            emptyTv.setTextColor(Color.parseColor("#8898AA"));
+            emptyTv.setTextColor(getThemeColor(R.color.text_secondary));
             llRemindersList.addView(emptyTv);
         } else {
             for (final ReminderItem r : reminderList) {
@@ -2871,8 +2922,8 @@ public class MainActivity extends Activity {
                 if (r.isPaid == 1) {
                     btnPaid.setText("Pagado ✓");
                     btnPaid.setEnabled(false);
-                    btnPaid.setBackgroundColor(Color.parseColor("#E9ECEF"));
-                    btnPaid.setTextColor(Color.parseColor("#8898AA"));
+                    btnPaid.setBackgroundColor(getThemeColor(R.color.surface_secondary));
+                    btnPaid.setTextColor(getThemeColor(R.color.text_secondary));
                 } else {
                     btnPaid.setOnClickListener(new View.OnClickListener() {
                         @Override
@@ -2964,14 +3015,15 @@ public class MainActivity extends Activity {
 
     private void updateWalletPermissionBadge() {
         boolean hasAccess = isNotificationServiceEnabled();
+        if (tvWalletStatusBadge == null || btnEnableWalletPermission == null) return;
         if (hasAccess) {
             tvWalletStatusBadge.setText("Servicio Activo ✓");
-            tvWalletStatusBadge.setBackgroundColor(Color.parseColor("#2DCE89"));
+            tvWalletStatusBadge.setBackgroundColor(getThemeColor(R.color.income));
             btnEnableWalletPermission.setText("Permiso Activo");
             btnEnableWalletPermission.setEnabled(false);
         } else {
             tvWalletStatusBadge.setText("Opcional / Desactivado");
-            tvWalletStatusBadge.setBackgroundColor(Color.parseColor("#FB6340"));
+            tvWalletStatusBadge.setBackgroundColor(getThemeColor(R.color.expense));
             btnEnableWalletPermission.setText("Activar Permiso");
             btnEnableWalletPermission.setEnabled(true);
         }
@@ -4430,7 +4482,7 @@ public class MainActivity extends Activity {
             TextView emptyTv = new TextView(this);
             emptyTv.setText("No hay cuentas registradas. Toca '+ Cuenta / Tarjeta' para crear una.");
             emptyTv.setPadding(24, 30, 24, 30);
-            emptyTv.setTextColor(Color.parseColor("#8898AA"));
+            emptyTv.setTextColor(getThemeColor(R.color.text_secondary));
             llAccountsList.addView(emptyTv);
             return;
         }
@@ -4473,7 +4525,7 @@ public class MainActivity extends Activity {
                 // Credit Card: valMinor > 0 means pending debt (pasivo); valMinor < 0 means balance in favor
                 tvBalLabel.setText(valMinor >= 0 ? "DEUDA ACTUAL (PASIVO)" : "SALDO A FAVOR");
                 tvBalValue.setText(MoneyUtils.formatMoneyWithCode(Math.abs(valMinor), acct.currencyScale, sym, acct.currencyCode));
-                tvBalValue.setTextColor(Color.parseColor(valMinor > 0 ? "#FB6340" : "#2DCE89"));
+                tvBalValue.setTextColor(getThemeColor(valMinor > 0 ? R.color.expense_dark : R.color.income_dark));
 
                 llCardDetails.setVisibility(View.VISIBLE);
                 if (acct.creditLimitMinor > 0) {
@@ -4510,7 +4562,7 @@ public class MainActivity extends Activity {
                 tvBalLabel.setText("SALDO DISPONIBLE");
                 String sign = valMinor < 0 ? "-" : "";
                 tvBalValue.setText(sign + MoneyUtils.formatMoneyWithCode(Math.abs(valMinor), acct.currencyScale, sym, acct.currencyCode));
-                tvBalValue.setTextColor(Color.parseColor(valMinor < 0 ? "#F5365C" : "#2DCE89"));
+                tvBalValue.setTextColor(getThemeColor(valMinor < 0 ? R.color.expense_dark : R.color.income_dark));
                 llCardDetails.setVisibility(View.GONE);
                 btnPayCard.setVisibility(View.GONE);
             }
@@ -5084,7 +5136,7 @@ public class MainActivity extends Activity {
         TextView tvNameLbl = new TextView(this);
         tvNameLbl.setText("NOMBRE DE LA CATEGORÍA O SUBCATEGORÍA");
         tvNameLbl.setTextSize(11);
-        tvNameLbl.setTextColor(Color.parseColor("#8898AA"));
+        tvNameLbl.setTextColor(getThemeColor(R.color.text_secondary));
         layout.addView(tvNameLbl);
 
         final EditText etCatName = new EditText(this);
@@ -5096,7 +5148,7 @@ public class MainActivity extends Activity {
         tvTypeLbl.setText("TIPO");
         tvTypeLbl.setTextSize(11);
         tvTypeLbl.setPadding(0, 16, 0, 0);
-        tvTypeLbl.setTextColor(Color.parseColor("#8898AA"));
+        tvTypeLbl.setTextColor(getThemeColor(R.color.text_secondary));
         layout.addView(tvTypeLbl);
 
         final RadioGroup rgCatType = new RadioGroup(this);
@@ -5118,7 +5170,7 @@ public class MainActivity extends Activity {
         tvParentLbl.setText("CATEGORÍA PADRE OPCIONAL (PARA SUBCATEGORÍAS)");
         tvParentLbl.setTextSize(11);
         tvParentLbl.setPadding(0, 16, 0, 4);
-        tvParentLbl.setTextColor(Color.parseColor("#8898AA"));
+        tvParentLbl.setTextColor(getThemeColor(R.color.text_secondary));
         layout.addView(tvParentLbl);
 
         final Spinner spParent = new Spinner(this);
@@ -5234,7 +5286,7 @@ public class MainActivity extends Activity {
             TextView empty = new TextView(this);
             empty.setText("Aún no tienes reglas locales de comercios. Añade una aquí o marca 'Recordar categoría y cuenta' al registrar un gasto.");
             empty.setTextSize(11);
-            empty.setTextColor(Color.parseColor("#8898AA"));
+            empty.setTextColor(getThemeColor(R.color.text_secondary));
             empty.setPadding(8, 8, 8, 8);
             llMerchantRulesList.addView(empty);
             return;
@@ -5258,7 +5310,7 @@ public class MainActivity extends Activity {
                     ? (" • " + rule.targetAccountName) : "";
             tvInfo.setText("\"" + rule.merchantPattern + "\" → " + rule.targetCategory + acctPart);
             tvInfo.setTextSize(12);
-            tvInfo.setTextColor(Color.parseColor("#32325D"));
+            tvInfo.setTextColor(getThemeColor(R.color.text_primary));
             row.addView(tvInfo);
 
             Button btnEdit = new Button(this);
@@ -5275,7 +5327,7 @@ public class MainActivity extends Activity {
             Button btnDel = new Button(this);
             btnDel.setText("✕");
             btnDel.setTextSize(10);
-            btnDel.setTextColor(Color.parseColor("#F5365C"));
+            btnDel.setTextColor(getThemeColor(R.color.expense_dark));
             btnDel.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -5298,7 +5350,7 @@ public class MainActivity extends Activity {
         TextView tvPat = new TextView(this);
         tvPat.setText("TEXTO / NOMBRE DEL COMERCIO");
         tvPat.setTextSize(11);
-        tvPat.setTextColor(Color.parseColor("#8898AA"));
+        tvPat.setTextColor(getThemeColor(R.color.text_secondary));
         layout.addView(tvPat);
 
         final EditText etPattern = new EditText(this);
@@ -5310,7 +5362,7 @@ public class MainActivity extends Activity {
         tvCat.setText("CATEGORÍA ASIGNADA");
         tvCat.setTextSize(11);
         tvCat.setPadding(0, 14, 0, 0);
-        tvCat.setTextColor(Color.parseColor("#8898AA"));
+        tvCat.setTextColor(getThemeColor(R.color.text_secondary));
         layout.addView(tvCat);
 
         final EditText etTargetCat = new EditText(this);
@@ -5322,7 +5374,7 @@ public class MainActivity extends Activity {
         tvAcct.setText("CUENTA O TARJETA PREFERIDA (OPCIONAL)");
         tvAcct.setTextSize(11);
         tvAcct.setPadding(0, 14, 0, 4);
-        tvAcct.setTextColor(Color.parseColor("#8898AA"));
+        tvAcct.setTextColor(getThemeColor(R.color.text_secondary));
         layout.addView(tvAcct);
 
         final Spinner spTargetAcct = new Spinner(this);
@@ -5374,15 +5426,21 @@ public class MainActivity extends Activity {
     // ==================== PHASE 3: DASHBOARD, ANALYTICS, BUDGETS, CSV & DARK THEME ====================
 
     private void applyThemeMode() {
-        boolean dark = db.isDarkModeEnabled();
+        boolean dark = db != null && db.isDarkModeEnabled();
+        if (dark != activeDarkMode && !recreatingForTheme) {
+            saveDarkModePref(this, dark);
+            recreatingForTheme = true;
+            recreate();
+            return;
+        }
         if (rootMainLayout != null) {
-            rootMainLayout.setBackgroundColor(Color.parseColor(dark ? "#10121C" : "#F7F7FC"));
+            rootMainLayout.setBackgroundColor(getThemeColor(R.color.background));
         }
         if (llBottomNavBar != null) {
-            llBottomNavBar.setBackgroundColor(Color.parseColor(dark ? "#1C2030" : "#FFFFFF"));
+            llBottomNavBar.setBackgroundColor(getThemeColor(R.color.surface));
         }
         if (chartMonthlyTrend != null) {
-            chartMonthlyTrend.setDarkMode(dark);
+            chartMonthlyTrend.setDarkMode(activeDarkMode);
         }
     }
 
@@ -6009,7 +6067,7 @@ public class MainActivity extends Activity {
     private void styleToggleBtn(Button btn, boolean active) {
         if (btn == null) return;
         btn.setBackgroundResource(active ? R.drawable.bg_button_primary : R.drawable.bg_button_secondary);
-        btn.setTextColor(active ? Color.WHITE : Color.parseColor("#5540B8"));
+        btn.setTextColor(active ? Color.WHITE : getThemeColor(R.color.primary_dark));
     }
 
     private void refreshCategoryBudgetsSection() {
@@ -6059,7 +6117,7 @@ public class MainActivity extends Activity {
             tvName.setText(item.categoryName);
             String pctStr = st.percentUsed != null ? (st.percentUsed.toPlainString() + "%") : "0%";
             tvPct.setText(pctStr);
-            tvPct.setTextColor(Color.parseColor(st.isOverBudget ? "#F5365C" : (st.reached80 ? "#FB6340" : "#5E72E4")));
+            tvPct.setTextColor(getThemeColor(st.isOverBudget ? R.color.expense_dark : (st.reached80 ? R.color.warning_dark : R.color.primary_dark)));
             pb.setProgress(st.percentUsed != null ? Math.min(100, Math.max(0, st.percentUsed.intValue())) : 0);
 
             String spentFmt = MoneyUtils.formatMoney(st.spentMinor, defCur.scale, defCur.symbol);
@@ -6067,7 +6125,7 @@ public class MainActivity extends Activity {
             if (st.isOverBudget) {
                 String overFmt = MoneyUtils.formatMoney(st.overBudgetMinor, defCur.scale, defCur.symbol);
                 tvAmounts.setText("Gastado: " + spentFmt + " / " + planFmt + "  •  ⚠️ Sobregasto: -" + overFmt);
-                tvAmounts.setTextColor(Color.parseColor("#F5365C"));
+                tvAmounts.setTextColor(getThemeColor(R.color.expense_dark));
                 tvDaily.setText("Disponible diario: " + MoneyUtils.formatMoney(0L, defCur.scale, defCur.symbol) + " (presupuesto excedido)");
             } else {
                 String remFmt = MoneyUtils.formatMoney(st.remainingMinor, defCur.scale, defCur.symbol);
@@ -6352,9 +6410,9 @@ public class MainActivity extends Activity {
 
         if (proj.hasDeficitRisk()) {
             sb.append("\n⚠️ Alerta de déficit estimado a partir del ").append(proj.firstDeficitDateIso);
-            tvProjectionSummary.setTextColor(Color.parseColor("#B83C52"));
+            tvProjectionSummary.setTextColor(getThemeColor(R.color.expense_dark));
         } else {
-            tvProjectionSummary.setTextColor(Color.parseColor("#24253D"));
+            tvProjectionSummary.setTextColor(getThemeColor(R.color.text_primary));
         }
         tvProjectionSummary.setText(sb.toString());
 
@@ -6394,7 +6452,7 @@ public class MainActivity extends Activity {
         TextView note = new TextView(this);
         note.setText("Simulación 100% temporal en memoria: nunca modifica tus saldos ni guarda movimientos reales.");
         note.setTextSize(11);
-        note.setTextColor(Color.parseColor("#62697D"));
+        note.setTextColor(getThemeColor(R.color.text_secondary));
         note.setPadding(0, 12, 0, 0);
         layout.addView(note);
 
@@ -6447,11 +6505,11 @@ public class MainActivity extends Activity {
             if (unallocatedMinor < 0) {
                 tvGoalsLiquidityStatus.setText("⚠️ Metas exceden liquidez actual por "
                         + MoneyUtils.formatMoney(Math.abs(unallocatedMinor), baseScale, sym));
-                tvGoalsLiquidityStatus.setTextColor(Color.parseColor("#B83C52"));
+                tvGoalsLiquidityStatus.setTextColor(getThemeColor(R.color.expense_dark));
             } else {
                 tvGoalsLiquidityStatus.setText("Liquidez libre sin asignar a metas: "
                         + MoneyUtils.formatMoney(unallocatedMinor, baseScale, sym));
-                tvGoalsLiquidityStatus.setTextColor(Color.parseColor("#53556B"));
+                tvGoalsLiquidityStatus.setTextColor(getThemeColor(R.color.text_secondary));
             }
         }
 
@@ -6459,7 +6517,7 @@ public class MainActivity extends Activity {
             TextView empty = new TextView(this);
             empty.setText("No tienes metas de ahorro todavía. Crea una para asignar ahorros sin afectar tus gastos del mes.");
             empty.setTextSize(12);
-            empty.setTextColor(Color.parseColor("#62647A"));
+            empty.setTextColor(getThemeColor(R.color.text_secondary));
             empty.setPadding(8, 12, 8, 8);
             llSavingsGoalsList.addView(empty);
             return;
@@ -6490,12 +6548,12 @@ public class MainActivity extends Activity {
             FinancialPlanningUtils.GoalRequirement req = FinancialPlanningUtils.computeGoalRequirement(g, todayIso);
             if (g.isCompleted()) {
                 tvReq.setText("¡Meta completada!");
-                tvReq.setTextColor(Color.parseColor("#18764D"));
+                tvReq.setTextColor(getThemeColor(R.color.income_dark));
             } else if (g.targetDate != null && !g.targetDate.isEmpty()) {
                 if (req.isPastTargetDate) {
                     tvReq.setText("Fecha objetivo alcanzada (" + g.targetDate + ") • Faltan "
                             + MoneyUtils.formatMoney(req.remainingMinor, g.currencyScale, gSym));
-                    tvReq.setTextColor(Color.parseColor("#B83C52"));
+                    tvReq.setTextColor(getThemeColor(R.color.expense_dark));
                 } else {
                     tvReq.setText("Meta: " + g.targetDate + " (" + req.daysRemaining + "d) • Aporte sugerido: "
                             + MoneyUtils.formatMoney(req.requiredMonthlyMinor, g.currencyScale, gSym) + "/mes ("
@@ -6621,7 +6679,7 @@ public class MainActivity extends Activity {
                 : "Liquidez libre sin asignar a otras metas: " + MoneyUtils.formatMoney(Math.max(0L, unallocatedMinor), baseScale, defCur.symbol)
                 + "\nEste aporte NO se contabiliza como gasto del mes.");
         hint.setTextSize(11);
-        hint.setTextColor(Color.parseColor("#62697D"));
+        hint.setTextColor(getThemeColor(R.color.text_secondary));
         hint.setPadding(0, 10, 0, 0);
         layout.addView(hint);
 

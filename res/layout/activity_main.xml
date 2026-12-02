@@ -368,7 +368,7 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:text="Billetera de Google"
-                            android:textColor="#1A73E8"
+                            android:textColor="@color/info_dark"
                             android:textSize="14sp"
                             android:textStyle="bold" />
 
@@ -417,7 +417,7 @@
                             android:layout_weight="1"
                             android:text="Simular Compra"
                             android:textSize="11sp"
-                            android:textColor="#1A73E8"
+                            android:textColor="@color/info_dark"
                             android:background="@drawable/bg_card"
                             android:layout_marginLeft="6dp" />
                     </LinearLayout>
@@ -1043,7 +1043,7 @@
                         android:layout_height="30dp"
                         android:text="3M"
                         android:textSize="10sp"
-                        android:textColor="#5E72E4"
+                        android:textColor="@color/primary_dark"
                         android:background="@drawable/bg_badge"
                         android:paddingLeft="8dp"
                         android:paddingRight="8dp"
@@ -1067,7 +1067,7 @@
                         android:layout_height="30dp"
                         android:text="12M"
                         android:textSize="10sp"
-                        android:textColor="#5E72E4"
+                        android:textColor="@color/primary_dark"
                         android:background="@drawable/bg_badge"
                         android:paddingLeft="8dp"
                         android:paddingRight="8dp" />
@@ -1097,7 +1097,7 @@
                         android:layout_weight="1"
                         android:text="Evolución de Saldo"
                         android:textSize="10sp"
-                        android:textColor="#5E72E4"
+                        android:textColor="@color/primary_dark"
                         android:background="@drawable/bg_badge"
                         android:layout_marginLeft="4dp" />
                 </LinearLayout>

@@ -1,13 +1,63 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:colorPrimary">@color/primary</item>
-        <item name="android:colorPrimaryDark">@color/primary_dark</item>
-        <item name="android:colorAccent">@color/info</item>
-        <item name="android:windowBackground">@color/background</item>
-        <item name="android:textColorPrimary">@color/text_primary</item>
-        <item name="android:textColorSecondary">@color/text_secondary</item>
+    <style name="AppTheme" parent="AppTheme.Light" />
+
+    <style name="AppTheme.Light" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/argon_light_primary</item>
+        <item name="android:colorPrimaryDark">@color/argon_light_primary_dark</item>
+        <item name="android:colorAccent">@color/argon_light_primary_dark</item>
+        <item name="android:colorControlActivated">@color/argon_light_primary</item>
+        <item name="android:colorControlNormal">@color/argon_light_text_secondary</item>
+        <item name="android:windowBackground">@color/argon_light_bg</item>
+        <item name="android:statusBarColor">@color/argon_light_primary_dark</item>
+        <item name="android:textColorPrimary">@color/argon_light_text_primary</item>
+        <item name="android:textColorSecondary">@color/argon_light_text_secondary</item>
+        <item name="android:textColorHint">@color/argon_light_text_secondary</item>
+        <item name="android:editTextColor">@color/argon_light_text_primary</item>
         <item name="android:buttonStyle">@style/ArgonButton</item>
+        <item name="android:alertDialogTheme">@style/ArgonAlertDialogLight</item>
+        <item name="android:dialogTheme">@style/ArgonAlertDialogLight</item>
+    </style>
+
+    <style name="AppTheme.Dark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorPrimary">@color/argon_dark_primary_fill</item>
+        <item name="android:colorPrimaryDark">@color/argon_dark_bg</item>
+        <item name="android:colorAccent">@color/argon_dark_primary</item>
+        <item name="android:colorControlActivated">@color/argon_dark_primary</item>
+        <item name="android:colorControlNormal">@color/argon_dark_text_secondary</item>
+        <item name="android:windowBackground">@color/argon_dark_bg</item>
+        <item name="android:statusBarColor">@color/argon_dark_bg</item>
+        <item name="android:textColorPrimary">@color/argon_dark_text_primary</item>
+        <item name="android:textColorSecondary">@color/argon_dark_text_secondary</item>
+        <item name="android:textColorHint">@color/argon_dark_text_muted</item>
+        <item name="android:editTextColor">@color/argon_dark_text_primary</item>
+        <item name="android:buttonStyle">@style/ArgonButton</item>
+        <item name="android:alertDialogTheme">@style/ArgonAlertDialogDark</item>
+        <item name="android:dialogTheme">@style/ArgonAlertDialogDark</item>
+    </style>
+
+    <style name="ArgonAlertDialogLight" parent="android:Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorPrimary">@color/argon_light_primary</item>
+        <item name="android:colorAccent">@color/argon_light_primary_dark</item>
+        <item name="android:colorControlActivated">@color/argon_light_primary</item>
+        <item name="android:colorControlNormal">@color/argon_light_text_secondary</item>
+        <item name="android:colorBackground">@color/argon_light_surface</item>
+        <item name="android:textColorPrimary">@color/argon_light_text_primary</item>
+        <item name="android:textColorSecondary">@color/argon_light_text_secondary</item>
+        <item name="android:textColorHint">@color/argon_light_text_secondary</item>
+        <item name="android:editTextColor">@color/argon_light_text_primary</item>
+    </style>
+
+    <style name="ArgonAlertDialogDark" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorPrimary">@color/argon_dark_primary_fill</item>
+        <item name="android:colorAccent">@color/argon_dark_primary</item>
+        <item name="android:colorControlActivated">@color/argon_dark_primary</item>
+        <item name="android:colorControlNormal">@color/argon_dark_text_secondary</item>
+        <item name="android:colorBackground">@color/argon_dark_surface</item>
+        <item name="android:textColorPrimary">@color/argon_dark_text_primary</item>
+        <item name="android:textColorSecondary">@color/argon_dark_text_secondary</item>
+        <item name="android:textColorHint">@color/argon_dark_text_muted</item>
+        <item name="android:editTextColor">@color/argon_dark_text_primary</item>
     </style>
 
     <style name="ArgonButton" parent="android:Widget.Material.Button">

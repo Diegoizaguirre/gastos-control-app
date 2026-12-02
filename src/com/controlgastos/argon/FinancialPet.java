@@ -40,17 +40,19 @@ import java.util.Set;
 public final class FinancialPet {
     public static final String STATE_KEY = FinancialPetCore.STATE_KEY;
 
-    // Tokens Fase 7/8 WCAG 2.1 verificados
-    private static final int PRIMARY = 0xff7357e8;
-    private static final int PRIMARY_DARK = 0xff5540b8;
-    private static final int PRIMARY_SOFT = 0xffede9fe;
-    private static final int PRIMARY_BORDER = 0xffd9d2fa;
-    private static final int TITLE = 0xff20243a;
-    private static final int BODY = 0xff62697d;
+    // Color ámbar para medalla/chispas vectoriales del PetView
     private static final int REWARD_BG = 0xfff4b740;
-    private static final int REWARD_TEXT = 0xff20243a;
-    private static final int REWARD_BORDER = 0xffc98e1f;
-    private static final int INCOME_DARK = 0xff16835d;
+
+    // Tokens Fase 7/8 WCAG 2.1 resueltos dinámicamente según el tema activo (Claro / Oscuro)
+    private final int colorPrimary;
+    private final int colorPrimaryDark;
+    private final int colorPrimarySoft;
+    private final int colorPrimaryBorder;
+    private final int colorSurface;
+    private final int colorBorder;
+    private final int colorTitle;
+    private final int colorBody;
+    private final int colorRewardText;
 
     private final Activity activity;
     private final DatabaseHelper db;
@@ -66,16 +68,25 @@ public final class FinancialPet {
     public FinancialPet(Activity activity, DatabaseHelper db, LinearLayout dashboard) {
         this.activity = activity;
         this.db = db;
+        this.colorPrimary = resolveColor(activity, R.color.primary);
+        this.colorPrimaryDark = resolveColor(activity, R.color.primary_dark);
+        this.colorPrimarySoft = resolveColor(activity, R.color.primary_soft);
+        this.colorPrimaryBorder = resolveColor(activity, R.color.primary_border);
+        this.colorSurface = resolveColor(activity, R.color.surface);
+        this.colorBorder = resolveColor(activity, R.color.border);
+        this.colorTitle = resolveColor(activity, R.color.text_primary);
+        this.colorBody = resolveColor(activity, R.color.text_secondary);
+        this.colorRewardText = resolveColor(activity, R.color.reward_on_fill);
 
         card = column(activity);
         card.setPadding(dp(16), dp(14), dp(16), dp(14));
-        card.setBackground(rounded(PRIMARY_SOFT, PRIMARY_BORDER, 20));
+        card.setBackground(rounded(colorPrimarySoft, colorPrimaryBorder, 20));
         card.setElevation(dp(2));
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
         cp.topMargin = dp(14);
         dashboard.addView(card, Math.min(2, dashboard.getChildCount()), cp);
 
-        TextView label = text("TU COMPAÑERO FINANCIERO", 11, PRIMARY_DARK, true);
+        TextView label = text("TU COMPAÑERO FINANCIERO", 11, colorPrimaryDark, true);
         card.addView(label);
 
         LinearLayout row = new LinearLayout(activity);
@@ -90,10 +101,10 @@ public final class FinancialPet {
 
         LinearLayout words = column(activity);
         words.setPadding(dp(12), 0, 0, 0);
-        headline = text("", 16, TITLE, true);
-        summary = text("", 12, BODY, false);
+        headline = text("", 16, colorTitle, true);
+        summary = text("", 12, colorBody, false);
         cardProgress = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
-        cardProgress.setProgressTintList(ColorStateList.valueOf(PRIMARY));
+        cardProgress.setProgressTintList(ColorStateList.valueOf(colorPrimaryDark));
         LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-1, dp(10));
         pp.topMargin = dp(6);
         cardProgress.setLayoutParams(pp);
@@ -429,16 +440,16 @@ public final class FinancialPet {
 
         if (!isPetEnabled()) {
             LinearLayout box = column(activity);
-            box.setBackground(rounded(Color.WHITE, PRIMARY_BORDER, 20));
+            box.setBackground(rounded(colorSurface, colorPrimaryBorder, 20));
             box.setPadding(dp(18), dp(18), dp(18), dp(18));
-            box.addView(text("🐾 Mascota financiera desactivada", 17, TITLE, true));
+            box.addView(text("🐾 Mascota financiera desactivada", 17, colorTitle, true));
             TextView msg = text(
                     "Tu compañero financiero está oculto por preferencia. "
                             + (s.adopted()
                             ? ("Tu progreso con " + s.name + " (" + s.xp + " XP, " + s.food
                             + " raciones) sigue guardado de forma segura sin penalizaciones.")
                             : "Puedes reactivarlo cuando gustes sin afectar tus datos financieros."),
-                    13, BODY, false);
+                    13, colorBody, false);
             msg.setPadding(0, dp(8), 0, dp(10));
             box.addView(msg);
             Button btnReactivate = button("Reactivar mascota financiera", true);
@@ -478,12 +489,12 @@ public final class FinancialPet {
     }
 
     private void buildCompanionUi(LinearLayout root, FinancialPetCore.State initial, final AlertDialog hostDialog) {
-        final TextView name = text("", 22, TITLE, true);
+        final TextView name = text("", 22, colorTitle, true);
         name.setGravity(Gravity.CENTER);
         root.addView(name);
 
         final PetView pet = new PetView(activity, initial.species, initial.stage());
-        pet.setBackground(rounded(PRIMARY_SOFT, PRIMARY_BORDER, 20));
+        pet.setBackground(rounded(colorPrimarySoft, colorPrimaryBorder, 20));
         pet.setContentDescription("Mascota animada: " + FinancialPetCore.ANIMALS[initial.species] + ". Toca para acariciar.");
         LinearLayout.LayoutParams petLp = new LinearLayout.LayoutParams(-1, dp(210));
         petLp.topMargin = dp(8);
@@ -495,16 +506,16 @@ public final class FinancialPet {
             }
         });
 
-        final TextView stats = text("", 14, TITLE, true);
+        final TextView stats = text("", 14, colorTitle, true);
         stats.setGravity(Gravity.CENTER);
         stats.setPadding(0, dp(10), 0, dp(6));
         root.addView(stats);
 
         final ProgressBar growth = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
-        growth.setProgressTintList(ColorStateList.valueOf(PRIMARY));
+        growth.setProgressTintList(ColorStateList.valueOf(colorPrimaryDark));
         root.addView(growth, new LinearLayout.LayoutParams(-1, dp(12)));
 
-        final TextView next = text("", 12, BODY, false);
+        final TextView next = text("", 12, colorBody, false);
         next.setPadding(0, dp(4), 0, dp(6));
         root.addView(next);
 
@@ -517,8 +528,8 @@ public final class FinancialPet {
         final Button rename = button("Cambiar nombre", false);
         root.addView(rename);
 
-        final TextView habitCard = text("", 12, BODY, false);
-        habitCard.setBackground(rounded(Color.WHITE, 0xffe6e2ef, 16));
+        final TextView habitCard = text("", 12, colorBody, false);
+        habitCard.setBackground(rounded(colorSurface, colorBorder, 16));
         habitCard.setPadding(dp(14), dp(12), dp(14), dp(12));
         LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2);
         hp.topMargin = dp(12);
@@ -653,7 +664,7 @@ public final class FinancialPet {
     }
 
     private void buildAdoptionUi(LinearLayout root, final AlertDialog hostDialog) {
-        root.addView(text("Elige un compañero. Los tres tienen exactamente las mismas recompensas y etapas de crecimiento.", 13, BODY, false));
+        root.addView(text("Elige un compañero. Los tres tienen exactamente las mismas recompensas y etapas de crecimiento.", 13, colorBody, false));
         String[] descriptions = {
                 "Constancia · Pelaje miel, orejas caídas y collar violeta.",
                 "Planificación · Pelaje lavanda, cola curva y lazo coral.",
@@ -663,7 +674,7 @@ public final class FinancialPet {
             final int choice = i;
             LinearLayout row = new LinearLayout(activity);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setBackground(rounded(Color.WHITE, 0xffe6e2ef, 18));
+            row.setBackground(rounded(colorSurface, colorBorder, 18));
             row.setPadding(dp(10), dp(10), dp(10), dp(10));
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
             rlp.topMargin = dp(10);
@@ -674,8 +685,8 @@ public final class FinancialPet {
 
             LinearLayout desc = column(activity);
             desc.setPadding(dp(10), 0, 0, 0);
-            desc.addView(text(FinancialPetCore.ANIMALS[i] + " · " + FinancialPetCore.NAMES[i], 16, TITLE, true));
-            desc.addView(text(descriptions[i], 12, BODY, false));
+            desc.addView(text(FinancialPetCore.ANIMALS[i] + " · " + FinancialPetCore.NAMES[i], 16, colorTitle, true));
+            desc.addView(text(descriptions[i], 12, colorBody, false));
             Button adopt = button("Adoptar a " + FinancialPetCore.NAMES[i], true);
             desc.addView(adopt);
             row.addView(desc, new LinearLayout.LayoutParams(0, -2, 1));
@@ -740,13 +751,18 @@ public final class FinancialPet {
         return d;
     }
 
+    @SuppressWarnings("deprecation")
+    private static int resolveColor(Context c, int resId) {
+        return c.getResources().getColor(resId);
+    }
+
     private Button button(String label, boolean primary) {
         Button b = new Button(activity);
         b.setText(label);
         b.setAllCaps(false);
         b.setTextSize(13);
         b.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        b.setTextColor(primary ? Color.WHITE : PRIMARY_DARK);
+        b.setTextColor(primary ? Color.WHITE : colorPrimaryDark);
         b.setBackgroundResource(primary ? R.drawable.bg_button_primary : R.drawable.bg_button_secondary);
         b.setMinHeight(dp(48));
         b.setMinimumHeight(dp(48));
@@ -762,7 +778,7 @@ public final class FinancialPet {
         b.setAllCaps(false);
         b.setTextSize(13);
         b.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        b.setTextColor(REWARD_TEXT);
+        b.setTextColor(colorRewardText);
         b.setBackgroundResource(R.drawable.bg_button_reward);
         b.setMinHeight(dp(48));
         b.setMinimumHeight(dp(48));

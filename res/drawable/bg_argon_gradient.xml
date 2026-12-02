@@ -2,7 +2,7 @@
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
     <gradient
-        android:startColor="#7357E8"
-        android:endColor="#5540B8"
+        android:startColor="@color/gradient_start"
+        android:endColor="@color/gradient_end"
         android:angle="135" />
 </shape>
