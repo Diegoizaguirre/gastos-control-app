@@ -1,0 +1,11 @@
+# Copia este archivo a local.properties (ignorado por Git) y ajusta tus rutas locales.
+# Alternativamente exporta JAVA_HOME y ANDROID_SDK_ROOT (o ANDROID_HOME) en tu entorno.
+# JAVA_HOME=/ruta/a/tu/jdk17
+# ANDROID_SDK_ROOT=/ruta/a/tu/android-sdk
+# AAPT=/ruta/a/aapt
+# ZIPALIGN=/ruta/a/zipalign
+# DX_JAR=/ruta/a/dx.jar
+# APKSIGNER_JAR=/ruta/a/apksigner.jar
+# ANDROID_JAR=/ruta/a/platforms/android-23/android.jar
+# EXTRA_LD_LIBRARY_PATH=
+# ARGON_APK_OUT_DIR=

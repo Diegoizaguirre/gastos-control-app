@@ -10,14 +10,27 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * Authenticated encryption for backup files using PBKDF2-HMAC-SHA256 (100,000 iterations)
- * + AES-256-GCM (12-byte random nonce, 128-bit authentication tag).
+ * Authenticated encryption for backup files using versioned PBKDF2-HMAC-SHA256 + AES-256-GCM
+ * (16-byte random salt, 12-byte random nonce, 128-bit authentication tag).
+ *
+ * - Version 1 (legacy compatible): 100,000 iterations.
+ * - Version 2 (Phase 6 default for new backups): 150,000 iterations (parameterizable within safe bounds),
+ *   minimum 12-character password for new exports while keeping 100% read compatibility with v1 backups.
  * Compatible with Android API 21+ and standard JVM without external dependencies.
  */
 public final class BackupCrypto {
 
-    public static final int CRYPTO_VERSION = 1;
-    public static final int PBKDF2_ITERATIONS = 100000;
+    public static final int CRYPTO_VERSION_V1 = 1;
+    public static final int CRYPTO_VERSION_V2 = 2;
+    public static final int CRYPTO_VERSION = CRYPTO_VERSION_V2;
+    public static final int PBKDF2_ITERATIONS_V1 = 100000;
+    public static final int PBKDF2_ITERATIONS_V2 = 150000;
+    public static final int PBKDF2_ITERATIONS = PBKDF2_ITERATIONS_V1; // Legacy alias
+    public static final int MIN_KDF_ITERATIONS = 10000;
+    public static final int MAX_KDF_ITERATIONS = 600000; // DoS guard on untrusted files
+    public static final int MIN_LEGACY_PASSWORD_LENGTH = 4;
+    public static final int MIN_NEW_PASSWORD_LENGTH = 12;
+    public static final int MAX_CIPHERTEXT_BYTES = 20 * 1024 * 1024; // 20 MB DoS guard
     public static final int SALT_BYTES = 16;
     public static final int IV_BYTES = 12;
     public static final int KEY_BYTES = 32; // 256 bits
@@ -41,10 +54,46 @@ public final class BackupCrypto {
 
     private BackupCrypto() {}
 
+    /**
+     * Encrypts a NEW backup under Phase 6 v2 policy:
+     * minimum 12-character password and 150,000 PBKDF2-HMAC-SHA256 iterations (AES-256-GCM).
+     */
+    public static EncryptedPayload encryptNewBackup(String plaintextJson, char[] password) throws GeneralSecurityException {
+        return encryptWithParameters(plaintextJson, password, CRYPTO_VERSION_V2, PBKDF2_ITERATIONS_V2, MIN_NEW_PASSWORD_LENGTH);
+    }
+
+    /**
+     * Encrypts a NEW backup with a custom parameterizable KDF iteration count within safe bounds.
+     */
+    public static EncryptedPayload encryptNewBackup(String plaintextJson, char[] password, int iterations) throws GeneralSecurityException {
+        return encryptWithParameters(plaintextJson, password, CRYPTO_VERSION_V2, iterations, MIN_NEW_PASSWORD_LENGTH);
+    }
+
+    /**
+     * Legacy-compatible encrypt overload (preserved for existing v1 callers and tests).
+     */
     public static EncryptedPayload encrypt(String plaintextJson, char[] password) throws GeneralSecurityException {
-        if (plaintextJson == null) throw new IllegalArgumentException("Contenido vacío.");
-        if (password == null || password.length < 4) {
-            throw new IllegalArgumentException("La contraseña debe tener al menos 4 caracteres.");
+        return encryptWithParameters(plaintextJson, password, CRYPTO_VERSION_V1, PBKDF2_ITERATIONS_V1, MIN_LEGACY_PASSWORD_LENGTH);
+    }
+
+    public static EncryptedPayload encryptWithParameters(
+            String plaintextJson, char[] password, int version, int iterations, int minPasswordLength)
+            throws GeneralSecurityException {
+        if (plaintextJson == null || plaintextJson.isEmpty()) {
+            throw new IllegalArgumentException("Contenido vacío.");
+        }
+        if (plaintextJson.length() > MAX_CIPHERTEXT_BYTES) {
+            throw new IllegalArgumentException("El respaldo supera el límite máximo permitido.");
+        }
+        if (password == null || password.length < minPasswordLength) {
+            throw new IllegalArgumentException("La contraseña debe tener al menos " + minPasswordLength + " caracteres.");
+        }
+        if (version != CRYPTO_VERSION_V1 && version != CRYPTO_VERSION_V2) {
+            throw new IllegalArgumentException("Versión criptográfica no soportada: " + version);
+        }
+        if (iterations < MIN_KDF_ITERATIONS || iterations > MAX_KDF_ITERATIONS) {
+            throw new IllegalArgumentException("Iteraciones KDF fuera de rango seguro ("
+                    + MIN_KDF_ITERATIONS + ".." + MAX_KDF_ITERATIONS + ").");
         }
 
         SecureRandom rng = new SecureRandom();
@@ -53,14 +102,14 @@ public final class BackupCrypto {
         rng.nextBytes(salt);
         rng.nextBytes(iv);
 
-        byte[] keyBytes = deriveKeyPbkdf2HmacSha256(password, salt, PBKDF2_ITERATIONS, KEY_BYTES);
+        byte[] keyBytes = deriveKeyPbkdf2HmacSha256(password, salt, iterations, KEY_BYTES);
         try {
             SecretKeySpec keySpec = new SecretKeySpec(keyBytes, "AES");
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             GCMParameterSpec gcmSpec = new GCMParameterSpec(GCM_TAG_BITS, iv);
             cipher.init(Cipher.ENCRYPT_MODE, keySpec, gcmSpec);
             byte[] cipherBytes = cipher.doFinal(plaintextJson.getBytes(StandardCharsets.UTF_8));
-            return new EncryptedPayload(CRYPTO_VERSION, PBKDF2_ITERATIONS, salt, iv, cipherBytes);
+            return new EncryptedPayload(version, iterations, salt, iv, cipherBytes);
         } finally {
             wipe(keyBytes);
         }
@@ -70,11 +119,21 @@ public final class BackupCrypto {
         if (payload == null || payload.salt == null || payload.iv == null || payload.ciphertext == null) {
             throw new GeneralSecurityException("Formato de respaldo cifrado inválido.");
         }
+        if (payload.version != CRYPTO_VERSION_V1 && payload.version != CRYPTO_VERSION_V2) {
+            throw new GeneralSecurityException("Versión de cifrado no soportada: " + payload.version);
+        }
+        if (payload.salt.length != SALT_BYTES || payload.iv.length != IV_BYTES) {
+            throw new GeneralSecurityException("Tamaño de sal o IV inválido en el archivo cifrado.");
+        }
+        if (payload.ciphertext.length < (GCM_TAG_BITS / 8) || payload.ciphertext.length > MAX_CIPHERTEXT_BYTES) {
+            throw new GeneralSecurityException("Tamaño de contenido cifrado fuera de límites seguros.");
+        }
         if (password == null || password.length == 0) {
             throw new GeneralSecurityException("Se requiere contraseña para descifrar este respaldo.");
         }
-        if (payload.iterations < 10000 || payload.iterations > 1000000) {
-            throw new GeneralSecurityException("Parámetros KDF fuera de rango seguro.");
+        if (payload.iterations < MIN_KDF_ITERATIONS || payload.iterations > MAX_KDF_ITERATIONS) {
+            throw new GeneralSecurityException("Parámetros KDF fuera de rango seguro ("
+                    + MIN_KDF_ITERATIONS + ".." + MAX_KDF_ITERATIONS + ").");
         }
 
         byte[] keyBytes = deriveKeyPbkdf2HmacSha256(password, payload.salt, payload.iterations, KEY_BYTES);

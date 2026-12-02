@@ -3195,6 +3195,133 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         setSetting("ignored_analytics_suggestions", "");
     }
 
+    // -------------------- PHASE 6: DECIMAL CONVENTION, EDIT TX & FAST COUNTS --------------------
+
+    public MoneyUtils.DecimalConvention getDecimalConvention() {
+        String raw = getSetting("decimal_convention", "");
+        return MoneyUtils.parseConventionSetting(raw, Locale.getDefault());
+    }
+
+    public void setDecimalConvention(MoneyUtils.DecimalConvention convention) {
+        if (convention == null) return;
+        setSetting("decimal_convention",
+                convention == MoneyUtils.DecimalConvention.COMMA_DECIMAL ? "COMMA" : "DOT");
+    }
+
+    /**
+     * Updates an existing non-transfer transaction atomically while preserving its UUID,
+     * historical date/month, and source.
+     */
+    public boolean updateTransaction(Transaction t) {
+        if (t == null || t.id <= 0) {
+            throw new IllegalArgumentException("Movimiento inválido para edición.");
+        }
+        if (t.transferId != null && t.transferId > 0) {
+            throw new IllegalArgumentException("Las transferencias vinculadas se editan desde el formulario de transferencias.");
+        }
+        if (t.originalAmountMinor <= 0 || t.baseAmountMinor <= 0) {
+            throw new IllegalArgumentException("El importe del movimiento debe ser mayor que cero.");
+        }
+        SQLiteDatabase db = this.getWritableDatabase();
+        db.beginTransaction();
+        try {
+            long resolvedAcctId = (t.accountId != null && t.accountId > 0)
+                    ? t.accountId : getDefaultAccountIdInternal(db);
+            t.accountId = resolvedAcctId;
+
+            String catName = (t.category != null && !t.category.trim().isEmpty()) ? t.category.trim() : "General";
+            long resolvedCatId = (t.categoryId != null && t.categoryId > 0)
+                    ? t.categoryId : ensureCategoryExistsInternal(db, catName, t.type);
+            t.categoryId = resolvedCatId;
+
+            ContentValues cv = new ContentValues();
+            cv.put("type", t.type);
+            cv.put("account_id", resolvedAcctId);
+            cv.put("category_id", resolvedCatId);
+            cv.put("original_amount_minor", t.originalAmountMinor);
+            cv.put("currency_code", t.currencyCode.toUpperCase(Locale.US));
+            cv.put("currency_scale", t.currencyScale);
+            cv.put("base_amount_minor", t.baseAmountMinor);
+            cv.put("base_currency_code", t.baseCurrencyCode.toUpperCase(Locale.US));
+            cv.put("base_currency_scale", t.baseCurrencyScale);
+            cv.put("exchange_rate_decimal", t.exchangeRateDecimal);
+            cv.put("amount", MoneyUtils.minorToMajor(t.baseAmountMinor, t.baseCurrencyScale).doubleValue());
+            cv.put("original_amount", MoneyUtils.minorToMajor(t.originalAmountMinor, t.currencyScale).doubleValue());
+            try {
+                cv.put("exchange_rate", new BigDecimal(t.exchangeRateDecimal).doubleValue());
+            } catch (Exception e) {
+                cv.put("exchange_rate", 1.0);
+            }
+            cv.put("category", catName);
+            cv.put("description", t.description != null ? t.description.trim() : "");
+            int rows = db.update(TABLE_TRANSACTIONS, cv, "id = ? AND transfer_id IS NULL",
+                    new String[]{String.valueOf(t.id)});
+            db.setTransactionSuccessful();
+            return rows > 0;
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    public static class BackupStats {
+        public int transactionsCount;
+        public int accountsCount;
+        public int categoriesCount;
+        public int transfersCount;
+        public int merchantRulesCount;
+        public int fixedCount;
+        public int remindersCount;
+        public int currenciesCount;
+    }
+
+    private int countRowsInternal(SQLiteDatabase db, String tableName) {
+        Cursor c = db.rawQuery("SELECT COUNT(*) FROM " + tableName, null);
+        if (c != null) {
+            try {
+                if (c.moveToFirst()) return c.getInt(0);
+            } finally {
+                c.close();
+            }
+        }
+        return 0;
+    }
+
+    public BackupStats getBackupStatsFast() {
+        SQLiteDatabase db = this.getReadableDatabase();
+        BackupStats stats = new BackupStats();
+        stats.transactionsCount = countRowsInternal(db, TABLE_TRANSACTIONS);
+        stats.accountsCount = countRowsInternal(db, TABLE_ACCOUNTS);
+        stats.categoriesCount = countRowsInternal(db, TABLE_CATEGORIES);
+        stats.transfersCount = countRowsInternal(db, TABLE_TRANSFERS);
+        stats.merchantRulesCount = countRowsInternal(db, TABLE_MERCHANT_RULES);
+        stats.fixedCount = countRowsInternal(db, TABLE_FIXED);
+        stats.remindersCount = countRowsInternal(db, TABLE_REMINDERS);
+        stats.currenciesCount = countRowsInternal(db, TABLE_CURRENCIES);
+        return stats;
+    }
+
+    public List<String> explainQueryPlan(String sql, String[] args) {
+        List<String> plan = new ArrayList<>();
+        if (sql == null || sql.trim().isEmpty()) return plan;
+        SQLiteDatabase db = this.getReadableDatabase();
+        Cursor c = db.rawQuery("EXPLAIN QUERY PLAN " + sql, args);
+        if (c != null) {
+            try {
+                while (c.moveToNext()) {
+                    StringBuilder line = new StringBuilder();
+                    for (int i = 0; i < c.getColumnCount(); i++) {
+                        if (i > 0) line.append(" | ");
+                        line.append(c.getString(i));
+                    }
+                    plan.add(line.toString());
+                }
+            } finally {
+                c.close();
+            }
+        }
+        return plan;
+    }
+
     // -------------------- HELPER DATES --------------------
 
     public static String getCurrentDateTime() {

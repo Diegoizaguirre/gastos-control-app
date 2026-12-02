@@ -1,9 +1,16 @@
 # Archivos temporales de compilación
 bin/
 test_bin/
+dist/
 *.idsig
 *.unaligned.apk
 *.aligned.apk
+
+# Configuración local y secretos de firma (NUNCA subir a Git)
+local.properties
+signing.properties
+debug.keystore
+*.jks
 
 # Archivos del sistema / IDE
 .DS_Store

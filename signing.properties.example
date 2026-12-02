@@ -1,0 +1,7 @@
+# Copia este archivo a signing.properties (ignorado por Git) o exporta estas variables en tu entorno.
+# NUNCA publiques contraseñas ni almacenes de claves en el repositorio.
+# Si no se provee firma de release, build_apk.sh generará un APK etiquetado _DEBUG.apk.
+# ARGON_KEYSTORE=release.keystore
+# ARGON_KEY_ALIAS=tu_alias
+# ARGON_KEYSTORE_PASS=tu_password_keystore
+# ARGON_KEY_PASS=tu_password_key

@@ -1970,9 +1970,10 @@
                     <EditText
                         android:id="@+id/etBackupPassword"
                         android:layout_width="match_parent"
-                        android:layout_height="42dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:inputType="textPassword"
-                        android:hint="Contraseña de cifrado (mín. 4 caracteres, no se guarda)"
+                        android:hint="Contraseña de cifrado (mín. 12 caracteres, no se guarda)"
                         android:textColor="@color/argon_text_title"
                         android:textSize="13sp"
                         android:background="@drawable/bg_card"
@@ -2135,12 +2136,34 @@
                     <Button
                         android:id="@+id/btnRevertLastRestore"
                         android:layout_width="match_parent"
-                        android:layout_height="40dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:text="⏪ Revertir última importación/restauración"
                         android:textColor="@color/argon_danger"
                         android:background="@drawable/bg_badge"
-                        android:textSize="11sp"
+                        android:textSize="12sp"
                         android:layout_marginTop="8dp"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/tvLocalSnapshotsInfo"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Copias previas automáticas: se guardan únicamente en el almacenamiento privado de Argon (sin cifrar, retención máxima de 3 copias) para poder revertir una restauración."
+                        android:textColor="@color/argon_text_muted"
+                        android:textSize="11sp"
+                        android:layout_marginTop="8dp" />
+
+                    <Button
+                        android:id="@+id/btnClearLocalSnapshots"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:text="🧹 Eliminar copias previas locales"
+                        android:textColor="@color/argon_text_body"
+                        android:background="@drawable/bg_card"
+                        android:textSize="12sp"
+                        android:layout_marginTop="6dp"
                         android:visibility="gone" />
                 </LinearLayout>
 
@@ -2553,6 +2576,50 @@
                         android:checked="true"
                         android:textSize="12sp"
                         android:layout_marginTop="4dp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="FORMATO NUMÉRICO EN FORMULARIOS"
+                        android:textColor="@color/argon_text_muted"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:layout_marginTop="12dp" />
+
+                    <TextView
+                        android:id="@+id/tvDecimalConventionHelp"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Define qué separador decimal aceptan los formularios (no modifica tus datos guardados ni exportaciones CSV)."
+                        android:textColor="@color/argon_text_muted"
+                        android:textSize="11sp"
+                        android:layout_marginTop="2dp" />
+
+                    <RadioGroup
+                        android:id="@+id/rgDecimalConvention"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:layout_marginTop="4dp">
+
+                        <RadioButton
+                            android:id="@+id/rbDecimalDot"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="Punto decimal (ej. 1,500.25)"
+                            android:textColor="@color/argon_text_title"
+                            android:textSize="12sp" />
+
+                        <RadioButton
+                            android:id="@+id/rbDecimalComma"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="Coma decimal (ej. 1.500,25)"
+                            android:textColor="@color/argon_text_title"
+                            android:textSize="12sp" />
+                    </RadioGroup>
                 </LinearLayout>
 
             </LinearLayout>

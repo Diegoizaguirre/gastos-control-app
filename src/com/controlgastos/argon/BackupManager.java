@@ -339,7 +339,7 @@ public class BackupManager {
 
         String plainJson = root.toString(2);
         if (optionalPassword != null && optionalPassword.length > 0) {
-            BackupCrypto.EncryptedPayload enc = BackupCrypto.encrypt(plainJson, optionalPassword);
+            BackupCrypto.EncryptedPayload enc = BackupCrypto.encryptNewBackup(plainJson, optionalPassword);
             JSONObject env = new JSONObject();
             env.put("app", "Control de gastos");
             env.put("encrypted", true);
@@ -374,15 +374,17 @@ public class BackupManager {
         if (password == null || password.length == 0) {
             throw new GeneralSecurityException("Este respaldo está cifrado. Ingresa la contraseña para continuar.");
         }
-        int ver = env.optInt("crypto_version", 1);
-        int iter = env.optInt("iterations", BackupCrypto.PBKDF2_ITERATIONS);
+        int ver = env.optInt("crypto_version", BackupCrypto.CRYPTO_VERSION_V1);
+        int defaultIter = (ver == BackupCrypto.CRYPTO_VERSION_V2)
+                ? BackupCrypto.PBKDF2_ITERATIONS_V2 : BackupCrypto.PBKDF2_ITERATIONS_V1;
+        int iter = env.optInt("iterations", defaultIter);
         byte[] salt = BackupCrypto.fromBase64(env.getString("salt_b64"));
         byte[] iv = BackupCrypto.fromBase64(env.getString("iv_b64"));
         byte[] ct = BackupCrypto.fromBase64(env.getString("ciphertext_b64"));
         try {
             return BackupCrypto.decrypt(new BackupCrypto.EncryptedPayload(ver, iter, salt, iv, ct), password);
         } catch (GeneralSecurityException gse) {
-            throw new GeneralSecurityException("Contraseña incorrecta o archivo cifrado dañado.");
+            throw new GeneralSecurityException("Contraseña incorrecta, parámetros KDF inválidos o archivo cifrado dañado.");
         }
     }
 
@@ -908,44 +910,34 @@ public class BackupManager {
     }
 
     /**
-     * Saves an automatic private pre-restore snapshot inside context.getFilesDir()
-     * so the user can revert an accidental restore.
+     * Atomically writes and verifies a local pre-restore snapshot in app-private storage (unencrypted JSON,
+     * retention capped at 3 copies). NEVER swallows errors: throws Exception so restore aborts cleanly
+     * before modifying SQLite if snapshot creation or verification fails!
      */
-    public static void savePreRestoreSnapshot(Context context) {
-        try {
-            String currentJson = createBackupJson(context, null);
-            File snap = new File(context.getFilesDir(), PRE_RESTORE_SNAPSHOT_FILE);
-            FileOutputStream fos = new FileOutputStream(snap);
-            try {
-                fos.write(currentJson.getBytes(StandardCharsets.UTF_8));
-                fos.flush();
-            } finally {
-                fos.close();
-            }
-        } catch (Exception ignored) {}
+    public static void savePreRestoreSnapshot(Context context) throws Exception {
+        String currentJson = createBackupJson(context, null);
+        File filesDir = context.getFilesDir();
+        AtomicSnapshotStore.writeAtomicAndVerify(filesDir, currentJson);
+        // Verify full recoverability (read back + parse/validate structure) before allowing restore!
+        String verifiedJson = AtomicSnapshotStore.readPrimarySnapshot(filesDir, MAX_BACKUP_BYTES);
+        validateAndPreparePlan(context, verifiedJson);
     }
 
     public static boolean hasPreRestoreSnapshot(Context context) {
-        File snap = new File(context.getFilesDir(), PRE_RESTORE_SNAPSHOT_FILE);
-        return snap.exists() && snap.length() > 10;
+        return AtomicSnapshotStore.hasValidPrimarySnapshot(context.getFilesDir());
+    }
+
+    public static int getLocalSnapshotCount(Context context) {
+        return AtomicSnapshotStore.countSnapshots(context.getFilesDir());
+    }
+
+    public static int clearLocalSnapshots(Context context) {
+        return AtomicSnapshotStore.clearAllSnapshots(context.getFilesDir());
     }
 
     public static String revertLastRestore(Context context) throws Exception {
-        File snap = new File(context.getFilesDir(), PRE_RESTORE_SNAPSHOT_FILE);
-        if (!snap.exists()) {
-            throw new IllegalStateException("No existe una copia previa automática para revertir.");
-        }
-        StringBuilder sb = new StringBuilder();
-        BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(snap), StandardCharsets.UTF_8));
-        try {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                sb.append(line).append('\n');
-            }
-        } finally {
-            reader.close();
-        }
-        ValidatedBackupPlan plan = validateAndPreparePlan(context, sb.toString());
+        String snapshotJson = AtomicSnapshotStore.readPrimarySnapshot(context.getFilesDir(), MAX_BACKUP_BYTES);
+        ValidatedBackupPlan plan = validateAndPreparePlan(context, snapshotJson);
         return executeValidatedPlanAtomic(context, plan, MODE_REPLACE, false, false);
     }
 

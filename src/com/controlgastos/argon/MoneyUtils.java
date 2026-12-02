@@ -17,7 +17,66 @@ public final class MoneyUtils {
     public static final BigDecimal MAX_EXCHANGE_RATE = new BigDecimal("1000000000");
     public static final BigDecimal MIN_EXCHANGE_RATE = new BigDecimal("0.00000001");
 
+    /**
+     * Explicit decimal separator convention for user input forms (Phase 6 — P0).
+     * Never used to reinterpret already-stored SQLite minor units or historical CSV exports.
+     */
+    public enum DecimalConvention {
+        DOT_DECIMAL,   // e.g. 1,500.25 ('.' decimal, optional ',' 3-digit grouping)
+        COMMA_DECIMAL  // e.g. 1.500,25 (',' decimal, optional '.' 3-digit grouping)
+    }
+
     private MoneyUtils() {}
+
+    public static DecimalConvention defaultConventionForLocale(Locale locale) {
+        if (locale == null) return DecimalConvention.DOT_DECIMAL;
+        DecimalFormatSymbols sym = DecimalFormatSymbols.getInstance(locale);
+        return sym.getDecimalSeparator() == ',' ? DecimalConvention.COMMA_DECIMAL : DecimalConvention.DOT_DECIMAL;
+    }
+
+    public static DecimalConvention parseConventionSetting(String settingValue, Locale fallbackLocale) {
+        if ("DOT".equalsIgnoreCase(settingValue) || "DOT_DECIMAL".equalsIgnoreCase(settingValue)) {
+            return DecimalConvention.DOT_DECIMAL;
+        }
+        if ("COMMA".equalsIgnoreCase(settingValue) || "COMMA_DECIMAL".equalsIgnoreCase(settingValue)) {
+            return DecimalConvention.COMMA_DECIMAL;
+        }
+        return defaultConventionForLocale(fallbackLocale);
+    }
+
+    public static String formatExampleForConvention(DecimalConvention conv, int scale) {
+        int s = clampScale(scale);
+        DecimalConvention eff = conv != null ? conv : DecimalConvention.DOT_DECIMAL;
+        String thou = (eff == DecimalConvention.COMMA_DECIMAL) ? "." : ",";
+        String dec = (eff == DecimalConvention.COMMA_DECIMAL) ? "," : ".";
+        if (s == 0) {
+            return "1" + thou + "500";
+        }
+        StringBuilder frac = new StringBuilder();
+        for (int i = 0; i < s; i++) {
+            frac.append(i == 0 ? '2' : (i == 1 ? '5' : '0'));
+        }
+        return "1" + thou + "500" + dec + frac.toString();
+    }
+
+    /**
+     * Formats minor units for pre-filling editable form inputs using the user's explicit decimal convention
+     * (without thousands grouping separators so editing is frictionless).
+     */
+    public static String formatMinorForFormInput(long minor, int scale, DecimalConvention conv) {
+        String plain = formatMinorPlain(minor, scale);
+        if (conv == DecimalConvention.COMMA_DECIMAL) {
+            return plain.replace('.', ',');
+        }
+        return plain;
+    }
+
+    /**
+     * Explicit-convention overload of {@link #parseDecimalStrict(String)} for user forms.
+     */
+    public static BigDecimal parseDecimalStrict(String raw, DecimalConvention convention) {
+        return parseFormDecimalStrict(raw, convention);
+    }
 
     public static int getDefaultScaleForCurrency(String code) {
         if (code == null) return 2;
@@ -35,49 +94,225 @@ public final class MoneyUtils {
     }
 
     /**
-     * Parses a user-entered or serialized decimal string into an exact BigDecimal.
-     * Supports both "1,234.56" and "1234,56" formats safely.
+     * Explicit, non-ambiguous parser for USER FORM inputs (Phase 6 — P0).
+     * Rejects ambiguous separators (such as "0,500" under DOT_DECIMAL or "0.500" under COMMA_DECIMAL,
+     * mixed wrong-order separators, internal spaces, or invalid grouping) with a helpful format example.
+     */
+    public static BigDecimal parseFormDecimalStrict(String raw, DecimalConvention convention) {
+        DecimalConvention conv = convention != null ? convention : DecimalConvention.DOT_DECIMAL;
+        String example = formatExampleForConvention(conv, 2);
+
+        if (raw == null) {
+            throw new IllegalArgumentException("El monto no puede estar vacío (ej. " + example + ").");
+        }
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) {
+            throw new IllegalArgumentException("El monto no puede estar vacío (ej. " + example + ").");
+        }
+        // Reject internal whitespace (e.g. "1 500.25" or "12 . 5") to avoid silent ambiguity
+        for (int i = 0; i < trimmed.length(); i++) {
+            if (Character.isWhitespace(trimmed.charAt(i))) {
+                throw new IllegalArgumentException("No uses espacios dentro del número (ej. " + example + ").");
+            }
+        }
+
+        // Optional leading sign
+        String sign = "";
+        String body = trimmed;
+        if (body.startsWith("+") || body.startsWith("-")) {
+            sign = body.substring(0, 1);
+            body = body.substring(1);
+        }
+        if (body.isEmpty()) {
+            throw new IllegalArgumentException("Formato numérico inválido (ej. " + example + ").");
+        }
+
+        // Only digits, '.' and ',' allowed
+        for (int i = 0; i < body.length(); i++) {
+            char c = body.charAt(i);
+            if (!((c >= '0' && c <= '9') || c == '.' || c == ',')) {
+                throw new IllegalArgumentException("Carácter inválido '" + c + "' en el monto (ej. " + example + ").");
+            }
+        }
+
+        char decSep = (conv == DecimalConvention.COMMA_DECIMAL) ? ',' : '.';
+        char grpSep = (conv == DecimalConvention.COMMA_DECIMAL) ? '.' : ',';
+
+        int decIdx = body.indexOf(decSep);
+        if (decIdx >= 0 && body.indexOf(decSep, decIdx + 1) >= 0) {
+            throw new IllegalArgumentException("Separador decimal repetido (ej. " + example + ").");
+        }
+
+        String intPart = (decIdx >= 0) ? body.substring(0, decIdx) : body;
+        String fracPart = (decIdx >= 0) ? body.substring(decIdx + 1) : null;
+
+        if (intPart.isEmpty()) {
+            throw new IllegalArgumentException("Incluye dígitos antes del separador decimal (ej. 0" + decSep + "50).");
+        }
+        if (fracPart != null && fracPart.isEmpty()) {
+            throw new IllegalArgumentException("Faltan dígitos decimales después de '" + decSep + "' (ej. " + example + ").");
+        }
+        if (fracPart != null && fracPart.indexOf(grpSep) >= 0) {
+            throw new IllegalArgumentException("Separador de miles inválido después del decimal (usa " + example + ").");
+        }
+
+        // Validate integer part grouping strictly when grouping separator is present
+        String normalizedInt;
+        if (intPart.indexOf(grpSep) >= 0) {
+            // Strict 3-digit thousands grouping: e.g. 1,500 or 12,345,678 (cannot start with 0,xxx!)
+            String grpRegex = (grpSep == '.')
+                    ? "^[1-9]\\d{0,2}(\\.\\d{3})+$"
+                    : "^[1-9]\\d{0,2}(,\\d{3})+$";
+            if (!intPart.matches(grpRegex)) {
+                throw new IllegalArgumentException("Formato ambiguo o separador incorrecto '" + raw
+                        + "'. Usa el formato configurado (ej. " + example + ").");
+            }
+            normalizedInt = intPart.replace(String.valueOf(grpSep), "");
+        } else {
+            if (!intPart.matches("^\\d+$")) {
+                throw new IllegalArgumentException("Formato numérico inválido (ej. " + example + ").");
+            }
+            normalizedInt = intPart;
+        }
+
+        if (fracPart != null && !fracPart.matches("^\\d+$")) {
+            throw new IllegalArgumentException("Decimales inválidos (ej. " + example + ").");
+        }
+
+        String canonical = sign + normalizedInt + (fracPart != null ? ("." + fracPart) : "");
+        try {
+            return new BigDecimal(canonical);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Formato numérico inválido: " + raw);
+        }
+    }
+
+    /**
+     * Parses a strict positive monetary amount from a user form:
+     * - Enforces explicit DecimalConvention (no silent guessing of ambiguous input)
+     * - Rejects excessive decimal precision beyond currency scale
+     * - Rejects zero, negative, overflow, and tiny positive values that convert to 0 minor units.
+     */
+    public static long parseFormPositiveMajorToMinor(String raw, int scale, DecimalConvention convention) {
+        int safeScale = clampScale(scale);
+        BigDecimal bd = parseFormDecimalStrict(raw, convention);
+        if (bd.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("El monto debe ser mayor que cero.");
+        }
+        if (bd.compareTo(MAX_MAJOR_AMOUNT) > 0) {
+            throw new IllegalArgumentException("El monto excede el límite máximo permitido.");
+        }
+        BigDecimal stripped = bd.stripTrailingZeros();
+        if (stripped.scale() > safeScale) {
+            throw new IllegalArgumentException("Precisión excesiva: esta moneda admite máximo " + safeScale + " decimal(es).");
+        }
+        long minor = majorToMinor(bd, safeScale);
+        if (minor <= 0L) {
+            throw new IllegalArgumentException("El monto positivo es demasiado pequeño y se convierte en cero.");
+        }
+        return minor;
+    }
+
+    /**
+     * Parses a strict non-negative (>= 0) monetary amount from a user form (e.g., initial balance, fees, limits).
+     * Rejects positive values that round to zero and precision beyond the currency's scale.
+     */
+    public static long parseFormNonNegativeMajorToMinor(String raw, int scale, DecimalConvention convention) {
+        int safeScale = clampScale(scale);
+        BigDecimal bd = parseFormDecimalStrict(raw, convention);
+        if (bd.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("El monto no puede ser negativo.");
+        }
+        if (bd.compareTo(MAX_MAJOR_AMOUNT) > 0) {
+            throw new IllegalArgumentException("El monto excede el límite máximo permitido.");
+        }
+        BigDecimal stripped = bd.stripTrailingZeros();
+        if (stripped.scale() > safeScale) {
+            throw new IllegalArgumentException("Precisión excesiva: esta moneda admite máximo " + safeScale + " decimal(es).");
+        }
+        long minor = majorToMinor(bd, safeScale);
+        if (bd.compareTo(BigDecimal.ZERO) > 0 && minor <= 0L) {
+            throw new IllegalArgumentException("El monto positivo es demasiado pequeño y se convierte en cero.");
+        }
+        return minor;
+    }
+
+    /**
+     * Parses a signed (positive, zero, or negative) monetary amount from a user form (e.g. initial asset balance).
+     */
+    public static long parseFormSignedMajorToMinor(String raw, int scale, DecimalConvention convention) {
+        int safeScale = clampScale(scale);
+        BigDecimal bd = parseFormDecimalStrict(raw, convention);
+        if (bd.abs().compareTo(MAX_MAJOR_AMOUNT) > 0) {
+            throw new IllegalArgumentException("El monto excede el límite máximo permitido.");
+        }
+        BigDecimal stripped = bd.stripTrailingZeros();
+        if (stripped.scale() > safeScale) {
+            throw new IllegalArgumentException("Precisión excesiva: esta moneda admite máximo " + safeScale + " decimal(es).");
+        }
+        long minor = majorToMinor(bd, safeScale);
+        if (bd.compareTo(BigDecimal.ZERO) != 0 && minor == 0L) {
+            throw new IllegalArgumentException("El importe es demasiado pequeño y se convierte en cero.");
+        }
+        return minor;
+    }
+
+    /**
+     * Parses a positive exchange rate from a user form using explicit decimal convention.
+     */
+    public static BigDecimal parseFormPositiveRate(String rateStr, DecimalConvention convention) {
+        BigDecimal rate = parseFormDecimalStrict(rateStr, convention);
+        if (rate.compareTo(MIN_EXCHANGE_RATE) < 0 || rate.compareTo(MAX_EXCHANGE_RATE) > 0) {
+            throw new IllegalArgumentException("La tasa de cambio debe ser positiva y estar dentro de un rango válido.");
+        }
+        return rate.stripTrailingZeros();
+    }
+
+    /**
+     * Parses a serialized or general decimal string into an exact BigDecimal.
+     * Kept compatible for stored values, backup migration, and legacy tests;
+     * rejects ambiguous "0,500" vs invalid mixed grouping cleanly.
      */
     public static BigDecimal parseDecimalStrict(String raw) {
         if (raw == null) {
             throw new IllegalArgumentException("El monto no puede estar vacío.");
         }
-        String cleaned = raw.trim().replace(" ", "");
-        if (cleaned.isEmpty()) {
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) {
             throw new IllegalArgumentException("El monto no puede estar vacío.");
         }
+        for (int i = 0; i < trimmed.length(); i++) {
+            if (Character.isWhitespace(trimmed.charAt(i))) {
+                throw new IllegalArgumentException("No uses espacios dentro del monto: " + raw);
+            }
+        }
 
-        int lastComma = cleaned.lastIndexOf(',');
-        int lastDot = cleaned.lastIndexOf('.');
+        int lastComma = trimmed.lastIndexOf(',');
+        int lastDot = trimmed.lastIndexOf('.');
         if (lastComma >= 0 && lastDot >= 0) {
-            if (lastComma > lastDot) {
-                // European/LatAm format: 1.234,56
-                cleaned = cleaned.replace(".", "").replace(",", ".");
-            } else {
-                // US/MX/GT format: 1,234.56
-                cleaned = cleaned.replace(",", "");
-            }
+            return (lastComma > lastDot)
+                    ? parseFormDecimalStrict(trimmed, DecimalConvention.COMMA_DECIMAL)
+                    : parseFormDecimalStrict(trimmed, DecimalConvention.DOT_DECIMAL);
         } else if (lastComma >= 0) {
-            // Check if comma is decimal separator (e.g. 150,50) vs thousands (1,000)
-            int digitsAfter = cleaned.length() - lastComma - 1;
-            if (digitsAfter == 3 && cleaned.indexOf(',') == lastComma && !cleaned.startsWith("0,")) {
-                cleaned = cleaned.replace(",", "");
-            } else {
-                cleaned = cleaned.replace(",", ".");
+            // Single comma with exactly 3 digits after and non-zero prefix (e.g. "1,500") is ambiguous
+            // unless convention is explicit; for legacy calls allow strict grouping or comma decimal
+            int firstComma = trimmed.indexOf(',');
+            int digitsAfter = trimmed.length() - lastComma - 1;
+            if (firstComma != lastComma) {
+                return parseFormDecimalStrict(trimmed, DecimalConvention.DOT_DECIMAL);
             }
+            if (digitsAfter == 3 && !trimmed.startsWith("0,") && !trimmed.startsWith("-0,")) {
+                return parseFormDecimalStrict(trimmed, DecimalConvention.DOT_DECIMAL);
+            }
+            return parseFormDecimalStrict(trimmed, DecimalConvention.COMMA_DECIMAL);
         }
 
-        final BigDecimal bd;
-        try {
-            bd = new BigDecimal(cleaned);
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("Formato numérico inválido: " + raw);
-        }
-        return bd;
+        return parseFormDecimalStrict(trimmed, DecimalConvention.DOT_DECIMAL);
     }
 
     /**
      * Parses a positive monetary amount (> 0) and converts it to minor units (long) for the given scale.
+     * Rejects positive values that round to 0 minor units.
      */
     public static long parsePositiveMajorToMinor(String raw, int scale) {
         int safeScale = clampScale(scale);
@@ -88,7 +323,11 @@ public final class MoneyUtils {
         if (bd.compareTo(MAX_MAJOR_AMOUNT) > 0) {
             throw new IllegalArgumentException("El monto excede el límite máximo permitido.");
         }
-        return majorToMinor(bd, safeScale);
+        long minor = majorToMinor(bd, safeScale);
+        if (minor <= 0L) {
+            throw new IllegalArgumentException("El monto positivo es demasiado pequeño y se convierte en cero.");
+        }
+        return minor;
     }
 
     public static long parseNonNegativeMajorToMinor(String raw, int scale) {
@@ -100,7 +339,11 @@ public final class MoneyUtils {
         if (bd.compareTo(MAX_MAJOR_AMOUNT) > 0) {
             throw new IllegalArgumentException("El monto excede el límite máximo permitido.");
         }
-        return majorToMinor(bd, safeScale);
+        long minor = majorToMinor(bd, safeScale);
+        if (bd.compareTo(BigDecimal.ZERO) > 0 && minor <= 0L) {
+            throw new IllegalArgumentException("El monto positivo es demasiado pequeño y se convierte en cero.");
+        }
+        return minor;
     }
 
     public static long majorToMinor(BigDecimal major, int scale) {
