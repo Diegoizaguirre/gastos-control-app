@@ -826,8 +826,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                     distCat.close();
                 }
             }
-
-            createIndexes(db);
         }
 
         if (oldVersion < 5) {
@@ -835,15 +833,16 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             db.execSQL("INSERT OR IGNORE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('budget_alert_80_enabled', '1');");
             db.execSQL("INSERT OR IGNORE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('budget_alert_100_enabled', '1');");
             db.execSQL("INSERT OR IGNORE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('dark_mode_enabled', '0');");
-            createIndexes(db);
         }
 
         if (oldVersion < 6) {
             createPhase4Tables(db);
             db.execSQL("INSERT OR IGNORE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('risk_alerts_enabled', '1');");
             db.execSQL("INSERT OR IGNORE INTO " + TABLE_SETTINGS + " (key, value) VALUES ('hide_amounts_lockscreen', '1');");
-            createIndexes(db);
         }
+
+        // Create all indexes ONCE after all tables for target schema version exist!
+        createIndexes(db);
     }
 
     private long ensureCategoryExistsInternal(SQLiteDatabase db, String name, String txType) {

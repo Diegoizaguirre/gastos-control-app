@@ -105,6 +105,7 @@ public final class R {
         public static final int bg_card_income=0x7f020009;
         public static final int bg_card_pet=0x7f02000a;
         public static final int bg_card_wallet=0x7f02000b;
+        public static final int ic_launcher_argon=0x7f02000c;
     }
     public static final class id {
         public static final int btnAddAccount=0x7f080022;

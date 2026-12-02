@@ -210,10 +210,14 @@ public class MainActivity extends Activity {
             showOverdueRecurringPreviewDialog(recRes.pendingMultiPeriodPreview);
         }
 
-        // Reconcile reminders, card due alerts & Phase 4 projection risk alerts
-        ReminderManager.rescheduleAll(this);
-        BudgetManager.checkAllUpcomingCardPaymentAlerts(this);
-        BudgetManager.checkCashFlowRiskAndNotify(this);
+        // Reconcile reminders, card due alerts & Phase 4 projection risk alerts safely
+        try {
+            ReminderManager.rescheduleAll(this);
+        } catch (Exception ignored) {}
+        try {
+            BudgetManager.checkAllUpcomingCardPaymentAlerts(this);
+            BudgetManager.checkCashFlowRiskAndNotify(this);
+        } catch (Exception ignored) {}
 
         WalletNotificationService.setOnTransactionAddedListener(walletTransactionListener);
 
