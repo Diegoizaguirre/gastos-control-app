@@ -83,11 +83,11 @@ public class Phase9TestSuite {
 
     private static void testReadBackEnvelopeVerification() throws Exception {
         System.out.println("\n--- 9.2 Verificación Post-Escritura (Read-Back & Bloqueo de Texto Plano) ---");
-        String validEnc = "{\"encrypted\":true,\"crypto_version\":2,\"kdf_iterations\":150000,\"salt\":\"AA==\",\"iv\":\"BB==\",\"ciphertext\":\"CC==\"}";
+        String validEnc = "{\"app\":\"Control de gastos\",\"encrypted\":true,\"crypto_version\":2,\"kdf\":\"PBKDF2-HMAC-SHA256\",\"iterations\":150000,\"cipher\":\"AES-256-GCM\",\"salt_b64\":\"AA==\",\"iv_b64\":\"BB==\",\"ciphertext_b64\":\"CC==\"}";
         byte[] validBytes = validEnc.getBytes(StandardCharsets.UTF_8);
 
         CloudSafBackupPolicy.verifyEncryptedEnvelopeBytes(validBytes, validBytes);
-        assertTrue("Sobre cifrado válido verificado byte-a-byte", true);
+        assertTrue("Sobre cifrado válido (*_b64 de BackupManager) verificado byte-a-byte", true);
 
         boolean rejectedEmpty = false;
         try {
@@ -105,7 +105,7 @@ public class Phase9TestSuite {
         }
         assertTrue("Rechaza archivo truncado / distinto al escrito", rejectedTruncated);
 
-        String leakedPlain = "{\"encrypted\":true,\"salt\":\"A\",\"iv\":\"B\",\"ciphertext\":\"C\",\"transactions\":[{\"amount\":100}]}";
+        String leakedPlain = "{\"encrypted\":true,\"salt_b64\":\"A\",\"iv_b64\":\"B\",\"ciphertext_b64\":\"C\",\"transactions\":[{\"amount\":100}]}";
         byte[] leakedBytes = leakedPlain.getBytes(StandardCharsets.UTF_8);
         boolean rejectedPlain = false;
         try {

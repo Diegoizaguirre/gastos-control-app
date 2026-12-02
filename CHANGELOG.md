@@ -1,5 +1,10 @@
 # Changelog — Control de Gastos Argon
 
+## [3.0.1] — 2026-12-02 (Rama `fases-8-9-10-argon-v3.0`, `versionCode=16`)
+- **Corrección Fase 9 (`CloudSafBackupPolicy.verifyEncryptedEnvelopeBytes`):** alineados los nombres de campos verificados en la lectura post-escritura SAF (`salt_b64`, `iv_b64`, `ciphertext_b64`) con el sobre cifrado real generado por `BackupManager.createBackupJson`, evitando un falso fallo de verificación al exportar respaldos `.argonbackup` cifrados.
+
+---
+
 ## [3.0.0] — 2026-12-02 (Rama `fases-8-9-10-argon-v3.0`, `versionCode=15`)
 Implementación completa de **Fase 10: Inteligencia Local Avanzada 100% Offline** (Sección 7 de `ARGON_IMPLEMENTACION_IDE.md`):
 

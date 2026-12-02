@@ -84,7 +84,10 @@ public final class CloudSafBackupPolicy {
         if (!text.startsWith("{") || !text.endsWith("}")) {
             throw new IOException("Verificación fallida: estructura de sobre cifrado inválida.");
         }
-        if (!text.contains("\"encrypted\"") || !text.contains("\"ciphertext\"") || !text.contains("\"salt\"") || !text.contains("\"iv\"")) {
+        if (!text.contains("\"encrypted\"")
+                || !text.contains("\"ciphertext_b64\"")
+                || !text.contains("\"salt_b64\"")
+                || !text.contains("\"iv_b64\"")) {
             throw new IOException("Verificación fallida: el archivo no contiene los metadatos de cifrado AES-GCM esperados.");
         }
         // Guardrail: ensure sensitive plaintext arrays never leaked into a cloud export

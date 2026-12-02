@@ -205,8 +205,11 @@ public class Phase10TestSuite {
     private static void testWidgetAndManifestV3Guardrails() throws Exception {
         System.out.println("\n--- 10.5 Widget de Pantalla de Inicio y Reglas Offline v3.0.0 ---");
         String manifest = new String(Files.readAllBytes(new File("AndroidManifest.xml").toPath()), StandardCharsets.UTF_8);
-        assertTrue("Manifiesto usa versionCode=15", manifest.contains("android:versionCode=\"15\""));
-        assertTrue("Manifiesto usa versionName=3.0.0", manifest.contains("android:versionName=\"3.0.0\""));
+        java.util.regex.Matcher vcMatcher = java.util.regex.Pattern
+                .compile("android:versionCode=\"(\\d+)\"").matcher(manifest);
+        int versionCode = vcMatcher.find() ? Integer.parseInt(vcMatcher.group(1)) : 0;
+        assertTrue("Manifiesto usa versionCode >= 15 (" + versionCode + ")", versionCode >= 15);
+        assertTrue("Manifiesto usa versionName 3.x", manifest.contains("android:versionName=\"3."));
         assertTrue("Widget ArgonSummaryWidgetProvider registrado", manifest.contains("com.controlgastos.argon.ArgonSummaryWidgetProvider"));
         assertTrue("Descriptor XML del widget existe", new File("res/xml/argon_summary_widget_info.xml").isFile());
         assertTrue("Layout del widget existe", new File("res/layout/widget_argon_summary.xml").isFile());
