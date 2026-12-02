@@ -42,6 +42,7 @@ import com.controlgastos.argon.backup.CloudSafBackupPolicy;
 import com.controlgastos.argon.data.FinanceRepository;
 import com.controlgastos.argon.data.SqliteFinanceRepository;
 import com.controlgastos.argon.domain.DashboardSnapshot;
+import com.controlgastos.argon.domain.LocalIntelligenceEngine;
 import com.controlgastos.argon.domain.TransactionsPageSnapshot;
 import com.controlgastos.argon.presentation.AsyncTaskDispatcher;
 import com.controlgastos.argon.presentation.DashboardController;
@@ -74,7 +75,10 @@ public class MainActivity extends Activity {
     private static final int REQ_IMPORT_BACKUP_FILE = 5002;
     private static final int REQ_EXPORT_CSV_FILE = 5003;
     private static final int REQ_EXPORT_CLOUD_SAF_BACKUP = 5004;
+    private static final int REQ_IMPORT_CSV_FILE = 5005;
     private static final int REQ_POST_NOTIFICATIONS = 7001;
+
+    private final AppLockManager appLockManager = new AppLockManager();
 
     private DatabaseHelper db;
     private FinanceRepository repository;
@@ -135,6 +139,9 @@ public class MainActivity extends Activity {
     private TextView tvIqrEvidenceSummary, tvExecutiveLocalSummary;
     private Button btnRestoreIgnoredSuggestions;
     private LinearLayout llLocalSuggestionsList;
+    // Phase 10: Local Explainable Intelligence Views
+    private LinearLayout llLocalIntelligenceCard, llDetectedSubscriptionsList;
+    private TextView tvExplainableForecast, tvSmallExpensesSummary;
     private int analyticsMonthRange = 6;
     private int analyticsChartMode = AnalyticsChartView.MODE_INCOME_EXPENSE;
     private Button btnCatPeriodMonth, btnCatPeriodAll, btnCatPrevMonth, btnCatNextMonth;
@@ -165,7 +172,7 @@ public class MainActivity extends Activity {
     private RadioButton rbRestoreMerge, rbRestoreReplace;
     private Button btnExportBackupFile, btnShareBackupFile, btnImportBackupFile, btnRestoreFromText, btnRevertLastRestore, btnClearLocalSnapshots;
     private Button btnCloudSafExport, btnCloudSafImport, btnCloudSafHistory;
-    private Button btnExportCsvFile, btnShareCsvFile;
+    private Button btnExportCsvFile, btnShareCsvFile, btnImportCsvFile;
     private List<CloudSafBackupPolicy.CloudBackupRecord> cachedCloudSafHistory = new ArrayList<>();
 
     // Settings Views
@@ -175,7 +182,7 @@ public class MainActivity extends Activity {
     private CheckBox cbRiskAlertsEnabled, cbHideAmountsLockscreen;
     private RadioGroup rgDecimalConvention;
     private RadioButton rbDecimalDot, rbDecimalComma;
-    private android.widget.Switch swDarkMode, swPetEnabled;
+    private android.widget.Switch swDarkMode, swPetEnabled, swLocalIntelligenceEnabled, swAppLockEnabled;
     private TextView tvDailyCheckinTimeStatus;
     private Button btnPickDailyCheckinTime, btnTestDailyCheckin, btnAddCurrency, btnAddMerchantRule;
     private LinearLayout llCurrenciesList, llMerchantRulesList;
@@ -436,10 +443,20 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (appLockManager.shouldPromptUnlock(db)) {
+            appLockManager.launchDeviceCredentialPrompt(this);
+            return;
+        }
         updateWalletPermissionBadge();
         if (invalidationBus != null) {
             invalidationBus.invalidate(DomainInvalidationBus.Domain.DASHBOARD, DomainInvalidationBus.Domain.PET);
         }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        appLockManager.markBackgrounded();
     }
 
     @Override
@@ -562,6 +579,7 @@ public class MainActivity extends Activity {
         btnCloudSafHistory = (Button) findViewById(R.id.btnCloudSafHistory);
         btnExportCsvFile = (Button) findViewById(R.id.btnExportCsvFile);
         btnShareCsvFile = (Button) findViewById(R.id.btnShareCsvFile);
+        btnImportCsvFile = (Button) findViewById(R.id.btnImportCsvFile);
 
         // Phase 3, Pet & Phase 4 Views
         rootMainLayout = (LinearLayout) findViewById(R.id.rootMainLayout);
@@ -612,6 +630,10 @@ public class MainActivity extends Activity {
         tvExecutiveLocalSummary = (TextView) findViewById(R.id.tvExecutiveLocalSummary);
         btnRestoreIgnoredSuggestions = (Button) findViewById(R.id.btnRestoreIgnoredSuggestions);
         llLocalSuggestionsList = (LinearLayout) findViewById(R.id.llLocalSuggestionsList);
+        llLocalIntelligenceCard = (LinearLayout) findViewById(R.id.llLocalIntelligenceCard);
+        tvExplainableForecast = (TextView) findViewById(R.id.tvExplainableForecast);
+        llDetectedSubscriptionsList = (LinearLayout) findViewById(R.id.llDetectedSubscriptionsList);
+        tvSmallExpensesSummary = (TextView) findViewById(R.id.tvSmallExpensesSummary);
 
         btnAddCategoryBudget = (Button) findViewById(R.id.btnAddCategoryBudget);
         tvBudgetAllocationSummary = (TextView) findViewById(R.id.tvBudgetAllocationSummary);
@@ -635,6 +657,8 @@ public class MainActivity extends Activity {
         rbDecimalComma = (RadioButton) findViewById(R.id.rbDecimalComma);
         swDarkMode = (android.widget.Switch) findViewById(R.id.swDarkMode);
         swPetEnabled = (android.widget.Switch) findViewById(R.id.swPetEnabled);
+        swLocalIntelligenceEnabled = (android.widget.Switch) findViewById(R.id.swLocalIntelligenceEnabled);
+        swAppLockEnabled = (android.widget.Switch) findViewById(R.id.swAppLockEnabled);
         tvDailyCheckinTimeStatus = (TextView) findViewById(R.id.tvDailyCheckinTimeStatus);
         btnPickDailyCheckinTime = (Button) findViewById(R.id.btnPickDailyCheckinTime);
         btnTestDailyCheckin = (Button) findViewById(R.id.btnTestDailyCheckin);
@@ -738,6 +762,10 @@ public class MainActivity extends Activity {
         }
         if (invalidated.contains(DomainInvalidationBus.Domain.PET) && financialPet != null && activeTabIndex != 7) {
             financialPet.refresh();
+        }
+        if (invalidated.contains(DomainInvalidationBus.Domain.DASHBOARD)
+                || invalidated.contains(DomainInvalidationBus.Domain.TRANSACTIONS)) {
+            ArgonSummaryWidgetProvider.requestRefreshAll(this);
         }
     }
 
@@ -916,6 +944,11 @@ public class MainActivity extends Activity {
                 @Override public void onClick(View v) { shareCsvSafely(); }
             });
         }
+        if (btnImportCsvFile != null) {
+            btnImportCsvFile.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { startImportCsvFile(); }
+            });
+        }
         if (btnAddCategoryBudget != null) {
             btnAddCategoryBudget.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) { showAddOrEditCategoryBudgetDialog(null); }
@@ -1061,6 +1094,40 @@ public class MainActivity extends Activity {
                     }
                     Toast.makeText(MainActivity.this,
                             isChecked ? "Mascota financiera activada." : "Mascota ocultada (tu progreso se conserva intacto).",
+                            Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+        if (swLocalIntelligenceEnabled != null) {
+            swLocalIntelligenceEnabled.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+                @Override public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                    if (suppressSettingsCheckboxCallbacks) return;
+                    db.setLocalIntelligenceEnabled(isChecked);
+                    invalidationBus.invalidate(DomainInvalidationBus.Domain.ANALYTICS);
+                    Toast.makeText(MainActivity.this,
+                            isChecked ? "Inteligencia local explicable activada." : "Sugerencias de inteligencia local desactivadas.",
+                            Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+        if (swAppLockEnabled != null) {
+            swAppLockEnabled.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+                @Override public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                    if (suppressSettingsCheckboxCallbacks) return;
+                    if (isChecked && !AppLockManager.isDeviceSecurityConfigured(MainActivity.this)) {
+                        suppressSettingsCheckboxCallbacks = true;
+                        swAppLockEnabled.setChecked(false);
+                        suppressSettingsCheckboxCallbacks = false;
+                        Toast.makeText(MainActivity.this,
+                                "Configura primero huella, rostro, PIN o patrón en los ajustes de seguridad de Android.",
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    db.setAppLockEnabled(isChecked);
+                    if (isChecked) appLockManager.markUnlocked();
+                    ArgonSummaryWidgetProvider.requestRefreshAll(MainActivity.this);
+                    Toast.makeText(MainActivity.this,
+                            isChecked ? "🔒 Bloqueo local activado." : "Bloqueo local desactivado.",
                             Toast.LENGTH_SHORT).show();
                 }
             });
@@ -2255,9 +2322,22 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == AppLockManager.REQ_CONFIRM_DEVICE_CREDENTIAL) {
+            if (resultCode == Activity.RESULT_OK) {
+                appLockManager.markUnlocked();
+                updateWalletPermissionBadge();
+                if (invalidationBus != null) {
+                    invalidationBus.invalidate(DomainInvalidationBus.Domain.DASHBOARD, DomainInvalidationBus.Domain.PET);
+                }
+            } else {
+                appLockManager.markCredentialCancelled();
+                finish();
+            }
+            return;
+        }
         if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) {
             if (requestCode == REQ_EXPORT_CLOUD_SAF_BACKUP || requestCode == REQ_IMPORT_BACKUP_FILE
-                    || requestCode == REQ_EXPORT_BACKUP_FILE) {
+                    || requestCode == REQ_EXPORT_BACKUP_FILE || requestCode == REQ_IMPORT_CSV_FILE) {
                 if (tvBackupStatus != null) {
                     tvBackupStatus.setText("ℹ️ Operación cancelada por el usuario. Tus datos no fueron modificados.");
                 }
@@ -2266,6 +2346,25 @@ public class MainActivity extends Activity {
         }
 
         Uri uri = data.getData();
+
+        if (requestCode == REQ_IMPORT_CSV_FILE) {
+            if (tvBackupStatus != null) tvBackupStatus.setText("⏳ Analizando archivo CSV (vista previa y deduplicación)...");
+            backupCoordinator.readBackupFromUriAsync(uri, new AsyncTaskDispatcher.Callback<String>() {
+                @Override
+                public void onSuccess(String csvContent) {
+                    if (isFinishing()) return;
+                    validateAndPreviewCsvImport(csvContent);
+                }
+
+                @Override
+                public void onError(Exception e) {
+                    if (isFinishing()) return;
+                    if (tvBackupStatus != null) tvBackupStatus.setText("❌ Error al leer CSV: " + e.getMessage());
+                    Toast.makeText(MainActivity.this, "Error al leer CSV: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                }
+            });
+            return;
+        }
 
         if (requestCode == REQ_EXPORT_CLOUD_SAF_BACKUP) {
             char[] pwd = etCloudSafPassword != null ? etCloudSafPassword.getText().toString().toCharArray() : new char[0];
@@ -3782,6 +3881,12 @@ public class MainActivity extends Activity {
         }
         if (swPetEnabled != null) {
             swPetEnabled.setChecked(db.isPetEnabled());
+        }
+        if (swLocalIntelligenceEnabled != null) {
+            swLocalIntelligenceEnabled.setChecked(db.isLocalIntelligenceEnabled());
+        }
+        if (swAppLockEnabled != null) {
+            swAppLockEnabled.setChecked(db.isAppLockEnabled());
         }
         if (cbRiskAlertsEnabled != null) {
             cbRiskAlertsEnabled.setChecked(db.isRiskAlertsEnabled());
@@ -5368,6 +5473,11 @@ public class MainActivity extends Activity {
         List<LocalAnalyticsEngine.CategoryIqrReport> iqrReports;
         List<LocalAnalyticsEngine.AnalyticsSuggestion> suggestions;
         LocalAnalyticsEngine.ExecutiveSummary execSummary;
+        // Phase 10: Local Explainable Intelligence
+        boolean localIntelligenceEnabled;
+        LocalIntelligenceEngine.ExplainableForecast forecast30;
+        List<LocalIntelligenceEngine.DetectedRecurrence> detectedRecurrences;
+        LocalIntelligenceEngine.SmallExpensesSummary smallExpenses;
     }
 
     private void refreshAnalyticsTrend() {
@@ -5416,6 +5526,26 @@ public class MainActivity extends Activity {
                         b.stats30, b.iqrReports, allTxs, localRules, b.ignoredKeys);
                 b.execSummary = LocalAnalyticsEngine.computeExecutiveSummary(
                         endMonth, todayIso, b.defCur.code, b.stats30, allTxs);
+
+                // Phase 10: Explainable Forecast with Uncertainty, Recurrence Detection & Small Expenses Summary
+                b.localIntelligenceEnabled = db.isLocalIntelligenceEnabled();
+                if (b.localIntelligenceEnabled) {
+                    List<FixedTransaction> allFixed = db.getAllFixed();
+                    DatabaseHelper.NetWorthSummary nw = db.getNetWorthSummaryMinor();
+                    FinancialPlanningUtils.ProjectionResult baseProj30 = FinancialPlanningUtils.computeCashFlowProjection(
+                            todayIso, 30, nw.liquidAssetsBaseMinor,
+                            allFixed, db.getAppliedOccurrenceKeysSet(),
+                            db.getAllReminders(), db.getAllAccounts(false),
+                            db.getCreditCardDebtsBaseMap(), db.getCurrencyRatesToBaseMap(),
+                            b.defCur.scale, null);
+                    b.forecast30 = LocalIntelligenceEngine.computeExplainableCashFlowForecast(
+                            todayIso, 30, b.defCur.code, baseProj30, allTxs);
+                    b.detectedRecurrences = LocalIntelligenceEngine.detectSubscriptionsAndRecurrences(
+                            b.defCur.code, allTxs, allFixed);
+                    long smallThresh = LocalIntelligenceEngine.defaultSmallExpenseThresholdMinor(b.defCur.scale);
+                    b.smallExpenses = LocalIntelligenceEngine.analyzeSmallExpenses(
+                            endMonth, b.defCur.code, smallThresh, allTxs);
+                }
                 return b;
             }
         }, new AsyncTaskDispatcher.Callback<AnalyticsBundle>() {
@@ -5703,6 +5833,151 @@ public class MainActivity extends Activity {
 
             tvExecutiveLocalSummary.setText(sb.toString().trim());
         }
+
+        // Phase 10: Render Local Explainable Intelligence Card (opt-outable from Perfil)
+        if (llLocalIntelligenceCard != null) {
+            if (!b.localIntelligenceEnabled) {
+                llLocalIntelligenceCard.setVisibility(View.GONE);
+            } else {
+                llLocalIntelligenceCard.setVisibility(View.VISIBLE);
+                renderLocalIntelligencePhase10(b, defCur);
+            }
+        }
+    }
+
+    private void renderLocalIntelligencePhase10(AnalyticsBundle b, final CurrencyItem defCur) {
+        if (tvExplainableForecast != null && b.forecast30 != null) {
+            LocalIntelligenceEngine.ExplainableForecast f = b.forecast30;
+            String expFmt = MoneyUtils.formatMoney(f.expectedEndingMinor, defCur.scale, defCur.symbol);
+            String consFmt = MoneyUtils.formatMoney(f.conservativeEndingMinor, defCur.scale, defCur.symbol);
+            String optFmt = MoneyUtils.formatMoney(f.optimisticEndingMinor, defCur.scale, defCur.symbol);
+            String varFmt = MoneyUtils.formatMoney(f.expectedVariableSpendMinor, defCur.scale, defCur.symbol);
+            String uncFmt = MoneyUtils.formatMoney(f.uncertaintyMarginMinor, defCur.scale, defCur.symbol);
+
+            StringBuilder fsb = new StringBuilder();
+            fsb.append("📈 Predicción explicable a ").append(f.horizonDays).append(" días (incluyendo gasto variable):\n")
+               .append("• Saldo esperado: ").append(expFmt).append(" (gasto variable est. −").append(varFmt).append(")\n")
+               .append("• Rango de incertidumbre (±").append(uncFmt).append("): ")
+               .append(consFmt).append(" (conservador)  ↔  ").append(optFmt).append(" (optimista)\n")
+               .append("• Nivel de incertidumbre: ").append(f.highUncertainty ? "Alto (muestra variable limitada o dispersa)" : "Moderado")
+               .append(" • Base: ").append(f.observedVariableDays).append(" día(s) con gasto variable en 30d.\n")
+               .append("ℹ️ Estimación estadística 100% local — nunca es puntaje crediticio ni garantía.");
+            tvExplainableForecast.setText(fsb.toString());
+        }
+
+        if (llDetectedSubscriptionsList != null) {
+            llDetectedSubscriptionsList.removeAllViews();
+            int titleCol = b.darkMode ? Color.parseColor("#F1F2FA") : Color.parseColor("#20243A");
+            int bodyCol = b.darkMode ? Color.parseColor("#AAB0C4") : Color.parseColor("#62697D");
+
+            if (b.detectedRecurrences == null || b.detectedRecurrences.isEmpty()) {
+                TextView tvNone = new TextView(this);
+                tvNone.setText("Sin pagos recurrentes o suscripciones nuevas detectadas en tu historial local.");
+                tvNone.setTextSize(12);
+                tvNone.setTextColor(bodyCol);
+                llDetectedSubscriptionsList.addView(tvNone);
+            } else {
+                int shown = Math.min(5, b.detectedRecurrences.size());
+                for (int i = 0; i < shown; i++) {
+                    final LocalIntelligenceEngine.DetectedRecurrence rec = b.detectedRecurrences.get(i);
+                    LinearLayout row = new LinearLayout(this);
+                    row.setOrientation(LinearLayout.VERTICAL);
+                    row.setBackgroundResource(R.drawable.bg_badge);
+                    row.setPadding(12, 10, 12, 10);
+                    LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    rlp.setMargins(0, 0, 0, 8);
+                    row.setLayoutParams(rlp);
+
+                    TextView tvTitle = new TextView(this);
+                    tvTitle.setText(rec.displayName + " • " + rec.cadenceLabel
+                            + " (confianza " + rec.confidenceLabel + ")");
+                    tvTitle.setTextSize(12);
+                    tvTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+                    tvTitle.setTextColor(titleCol);
+                    row.addView(tvTitle);
+
+                    String avgFmt = MoneyUtils.formatMoney(rec.averageAmountMinor, rec.currencyScale, defCur.symbol);
+                    String monFmt = MoneyUtils.formatMoney(rec.estimatedMonthlyMinor, rec.currencyScale, defCur.symbol);
+                    String yrFmt = MoneyUtils.formatMoney(rec.estimatedAnnualMinor, rec.currencyScale, defCur.symbol);
+                    TextView tvDesc = new TextView(this);
+                    tvDesc.setText("Promedio: " + avgFmt + " (" + rec.occurrencesCount + " veces) • Est. "
+                            + monFmt + "/mes (" + yrFmt + "/año) • Próx. estimado: " + rec.nextEstimatedDateIso
+                            + (rec.alreadyTrackedAsFixed ? " • ✓ Ya registrado en Fijos" : ""));
+                    tvDesc.setTextSize(11);
+                    tvDesc.setTextColor(bodyCol);
+                    row.addView(tvDesc);
+
+                    if (!rec.alreadyTrackedAsFixed) {
+                        Button btnTrack = new Button(this);
+                        btnTrack.setText("+ Registrar como Fijo Mensual");
+                        btnTrack.setTextSize(11);
+                        btnTrack.setTextColor(Color.WHITE);
+                        btnTrack.setBackgroundResource(R.drawable.bg_button_primary);
+                        btnTrack.setMinHeight((int) (48 * getResources().getDisplayMetrics().density));
+                        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                        blp.setMargins(0, 6, 0, 0);
+                        btnTrack.setLayoutParams(blp);
+                        btnTrack.setOnClickListener(new View.OnClickListener() {
+                            @Override
+                            public void onClick(View v) {
+                                int day = 1;
+                                try {
+                                    if (rec.lastDateIso != null && rec.lastDateIso.length() >= 10) {
+                                        day = Integer.parseInt(rec.lastDateIso.substring(8, 10));
+                                    }
+                                } catch (Exception ignored) {}
+                                FixedTransaction ft = new FixedTransaction(
+                                        rec.displayName,
+                                        Transaction.TYPE_EXPENSE,
+                                        rec.averageAmountMinor,
+                                        rec.currencyCode,
+                                        rec.currencyScale,
+                                        rec.category,
+                                        RecurrenceCalendarUtils.clampDesiredDay(day),
+                                        DatabaseHelper.getTodayDatePrefix()
+                                );
+                                ft.accountId = db.getDefaultAssetAccount().id;
+                                db.insertFixed(ft);
+                                invalidationBus.invalidateAll();
+                                Toast.makeText(MainActivity.this,
+                                        "Suscripción '" + rec.displayName + "' agregada a Fijos Mensuales.",
+                                        Toast.LENGTH_LONG).show();
+                            }
+                        });
+                        row.addView(btnTrack);
+                    }
+                    llDetectedSubscriptionsList.addView(row);
+                }
+            }
+        }
+
+        if (tvSmallExpensesSummary != null && b.smallExpenses != null) {
+            LocalIntelligenceEngine.SmallExpensesSummary sm = b.smallExpenses;
+            String thFmt = MoneyUtils.formatMoney(sm.thresholdMinor, defCur.scale, defCur.symbol);
+            if (sm.smallCount == 0) {
+                tvSmallExpensesSummary.setText("Sin gastos menores o iguales a " + thFmt + " registrados en " + sm.monthYear + ".");
+            } else {
+                String totFmt = MoneyUtils.formatMoney(sm.smallTotalMinor, defCur.scale, defCur.symbol);
+                String avgFmt = MoneyUtils.formatMoney(sm.averageTicketMinor, defCur.scale, defCur.symbol);
+                String pctStr = sm.sharePercent != null ? (sm.sharePercent.toPlainString() + "%") : "0%";
+                StringBuilder ssb = new StringBuilder();
+                ssb.append("Gastos ≤ ").append(thFmt).append(" en ").append(sm.monthYear).append(": ")
+                   .append(sm.smallCount).append(" registros • Acumulado ").append(totFmt)
+                   .append(" (").append(pctStr).append(" del gasto mensual • prom. ").append(avgFmt).append(").");
+                if (!sm.topDrivers.isEmpty()) {
+                    ssb.append("\nPrincipales conceptos: ");
+                    for (int i = 0; i < sm.topDrivers.size(); i++) {
+                        LocalIntelligenceEngine.SmallExpenseBucket d = sm.topDrivers.get(i);
+                        if (i > 0) ssb.append(" • ");
+                        ssb.append(d.label).append(" (").append(d.count).append("× ")
+                           .append(MoneyUtils.formatMoney(d.totalMinor, defCur.scale, defCur.symbol)).append(")");
+                    }
+                }
+                tvSmallExpensesSummary.setText(ssb.toString());
+            }
+        }
     }
 
     private void showQuickReclassifyDialog(final Transaction tx) {
@@ -5886,6 +6161,134 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             Toast.makeText(this, "No se pudo abrir el selector de archivos: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
+    }
+
+    private void startImportCsvFile() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            startActivityForResult(intent, REQ_IMPORT_CSV_FILE);
+        } catch (Exception e) {
+            Toast.makeText(this, "No se pudo abrir el selector de archivos: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void validateAndPreviewCsvImport(final String csvContent) {
+        final MoneyUtils.DecimalConvention activeConv = getActiveDecimalConvention();
+        taskDispatcher.submitLatestRead("csv_import_preview", new Callable<CsvImportUtils.CsvImportPlan>() {
+            @Override
+            public CsvImportUtils.CsvImportPlan call() {
+                CurrencyItem defCur = db.getDefaultCurrency();
+                AccountItem defAcct = db.getDefaultAssetAccount();
+                Map<String, Long> acctByName = new java.util.HashMap<>();
+                for (AccountItem a : db.getAllAccounts(true)) {
+                    if (a != null && a.name != null) {
+                        acctByName.put(a.name.trim().toLowerCase(Locale.ROOT), a.id);
+                    }
+                }
+                return CsvImportUtils.prepareImportPlan(
+                        csvContent,
+                        activeConv,
+                        defCur.code,
+                        defCur.scale,
+                        defAcct != null ? defAcct.id : null,
+                        acctByName,
+                        db.getAllTransactionUuids(),
+                        db.getTransactions(null, null, 0)
+                );
+            }
+        }, new AsyncTaskDispatcher.Callback<CsvImportUtils.CsvImportPlan>() {
+            @Override
+            public void onSuccess(CsvImportUtils.CsvImportPlan plan) {
+                if (isFinishing() || plan == null) return;
+                showCsvImportPreviewDialog(plan);
+            }
+
+            @Override
+            public void onError(Exception e) {
+                if (isFinishing()) return;
+                if (tvBackupStatus != null) tvBackupStatus.setText("❌ CSV rechazado (sin cambios): " + e.getMessage());
+                Toast.makeText(MainActivity.this, "CSV inválido: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private void showCsvImportPreviewDialog(final CsvImportUtils.CsvImportPlan plan) {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(40, 24, 40, 12);
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("Filas leídas: ").append(plan.totalDataRows).append("\n")
+          .append("• Nuevos movimientos válidos: ").append(plan.validNewTransactions.size()).append("\n")
+          .append("• Duplicados exactos (UUID) omitidos: ").append(plan.exactUuidDuplicateCount).append("\n")
+          .append("• Posibles duplicados (fecha+monto+concepto): ").append(plan.probableDuplicateTransactions.size()).append("\n")
+          .append("• Filas con advertencias/errores omitidas: ").append(plan.rowErrors.size());
+
+        if (!plan.rowErrors.isEmpty()) {
+            sb.append("\n\nDetalle (primeras advertencias):\n");
+            int maxErr = Math.min(5, plan.rowErrors.size());
+            for (int i = 0; i < maxErr; i++) {
+                sb.append("- ").append(plan.rowErrors.get(i)).append("\n");
+            }
+        }
+
+        TextView tv = new TextView(this);
+        tv.setText(sb.toString().trim());
+        tv.setTextSize(12);
+        layout.addView(tv);
+
+        final CheckBox cbIncludeProbableDupes = new CheckBox(this);
+        if (!plan.probableDuplicateTransactions.isEmpty()) {
+            cbIncludeProbableDupes.setText("Incluir también los " + plan.probableDuplicateTransactions.size()
+                    + " posibles duplicados (desmarcado por defecto para evitar repetir movimientos).");
+            cbIncludeProbableDupes.setChecked(false);
+            cbIncludeProbableDupes.setTextSize(11);
+            layout.addView(cbIncludeProbableDupes);
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle("📥 Vista Previa de Importación CSV")
+                .setView(layout)
+                .setPositiveButton("Importar Atómicamente", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        final List<Transaction> toInsert = new ArrayList<>(plan.validNewTransactions);
+                        if (!plan.probableDuplicateTransactions.isEmpty() && cbIncludeProbableDupes.isChecked()) {
+                            toInsert.addAll(plan.probableDuplicateTransactions);
+                        }
+                        if (toInsert.isEmpty()) {
+                            Toast.makeText(MainActivity.this, "No hay filas nuevas para importar.", Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        if (tvBackupStatus != null) tvBackupStatus.setText("⏳ Importando movimientos CSV...");
+                        taskDispatcher.submitSerializedAction("csv_import_commit", new Callable<Integer>() {
+                            @Override
+                            public Integer call() {
+                                return db.importTransactionsAtomic(toInsert);
+                            }
+                        }, new AsyncTaskDispatcher.Callback<Integer>() {
+                            @Override
+                            public void onSuccess(Integer count) {
+                                if (isFinishing()) return;
+                                invalidationBus.invalidateLedgerChange();
+                                String msg = "✅ CSV importado: " + count + " movimiento(s) agregado(s).";
+                                if (tvBackupStatus != null) tvBackupStatus.setText(msg);
+                                Toast.makeText(MainActivity.this, msg, Toast.LENGTH_LONG).show();
+                            }
+
+                            @Override
+                            public void onError(Exception e) {
+                                if (isFinishing()) return;
+                                if (tvBackupStatus != null) tvBackupStatus.setText("❌ Fallo revertido en importación CSV: " + e.getMessage());
+                                Toast.makeText(MainActivity.this, "Error en CSV: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                            }
+                        });
+                    }
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
     }
 
     private void shareCsvSafely() {

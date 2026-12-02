@@ -1261,6 +1261,71 @@
                     android:layout_marginTop="6dp" />
             </LinearLayout>
 
+            <!-- Phase 10: Local Explainable Intelligence Card (100% offline, opt-outable, uncertainty transparent) -->
+            <LinearLayout
+                android:id="@+id/llLocalIntelligenceCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_card"
+                android:orientation="vertical"
+                android:padding="14dp"
+                android:elevation="2dp"
+                android:layout_marginBottom="12dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="🧠 INTELIGENCIA LOCAL EXPLICABLE (100% OFFLINE — FASE 10)"
+                    android:textColor="@color/argon_primary_dark"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvExplainableForecast"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Calculando estimación explicable de flujo con banda de incertidumbre..."
+                    android:textColor="@color/argon_text_title"
+                    android:textSize="12sp"
+                    android:background="@drawable/bg_badge"
+                    android:padding="10dp"
+                    android:layout_marginTop="8dp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="🔄 RECURRENCIAS Y SUSCRIPCIONES DETECTADAS"
+                    android:textColor="@color/argon_primary_dark"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:layout_marginTop="10dp" />
+
+                <LinearLayout
+                    android:id="@+id/llDetectedSubscriptionsList"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:layout_marginTop="4dp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="☕ RESUMEN DE GASTOS PEQUEÑOS DEL MES"
+                    android:textColor="@color/argon_primary_dark"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:layout_marginTop="10dp" />
+
+                <TextView
+                    android:id="@+id/tvSmallExpensesSummary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Analizando gastos pequeños del mes..."
+                    android:textColor="@color/argon_text_body"
+                    android:textSize="12sp"
+                    android:layout_marginTop="4dp" />
+            </LinearLayout>
+
             <!-- Period Toggle: Por Mes vs Todo el Historial -->
             <LinearLayout
                 android:layout_width="match_parent"
@@ -2130,10 +2195,22 @@
                     <Button
                         android:id="@+id/btnShareCsvFile"
                         android:layout_width="match_parent"
-                        android:layout_height="40dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:text="📤 Compartir Archivo CSV"
-                        android:textColor="@color/argon_primary"
+                        android:textColor="@color/argon_primary_dark"
                         android:background="@drawable/bg_card"
+                        android:textSize="12sp"
+                        android:layout_marginTop="8dp" />
+
+                    <Button
+                        android:id="@+id/btnImportCsvFile"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:text="📥 Importar CSV (.csv) con Vista Previa y Deduplicación"
+                        android:textColor="@color/primary_dark"
+                        android:background="@drawable/bg_button_secondary"
                         android:textSize="12sp"
                         android:layout_marginTop="8dp" />
                 </LinearLayout>
@@ -2707,6 +2784,28 @@
                         android:minHeight="48dp"
                         android:text="Mostrar mascota financiera (conserva tu progreso al desactivar)"
                         android:checked="true"
+                        android:textColor="@color/argon_text_title"
+                        android:textSize="13sp"
+                        android:layout_marginTop="4dp" />
+
+                    <Switch
+                        android:id="@+id/swLocalIntelligenceEnabled"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:text="Mostrar inteligencia local explicable (predicciones, suscripciones y gastos pequeños)"
+                        android:checked="true"
+                        android:textColor="@color/argon_text_title"
+                        android:textSize="13sp"
+                        android:layout_marginTop="4dp" />
+
+                    <Switch
+                        android:id="@+id/swAppLockEnabled"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:text="🔒 Bloqueo local con biometría, PIN o patrón del dispositivo"
+                        android:checked="false"
                         android:textColor="@color/argon_text_title"
                         android:textSize="13sp"
                         android:layout_marginTop="4dp" />

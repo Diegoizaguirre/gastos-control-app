@@ -51,6 +51,7 @@ CORE_SOURCES=(
     src/com/controlgastos/argon/BudgetAnalyticsUtils.java
     src/com/controlgastos/argon/TransactionFilterUtils.java
     src/com/controlgastos/argon/CsvExportUtils.java
+    src/com/controlgastos/argon/CsvImportUtils.java
     src/com/controlgastos/argon/FixedTransaction.java
     src/com/controlgastos/argon/ReminderItem.java
     src/com/controlgastos/argon/FinancialPetCore.java
@@ -61,6 +62,7 @@ CORE_SOURCES=(
     src/com/controlgastos/argon/domain/DashboardSnapshot.java
     src/com/controlgastos/argon/domain/TransactionsPageSnapshot.java
     src/com/controlgastos/argon/domain/ContrastUtils.java
+    src/com/controlgastos/argon/domain/LocalIntelligenceEngine.java
     src/com/controlgastos/argon/presentation/DomainInvalidationBus.java
     src/com/controlgastos/argon/backup/CloudSafBackupPolicy.java
 )

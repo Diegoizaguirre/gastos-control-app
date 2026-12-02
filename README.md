@@ -17,14 +17,40 @@ Para proteger tu versión estable previa mientras pruebas las mejoras de la espe
 | **v1.7.0-fase4 (Mascota + DESIGN v2 + Fase 4)** | Rama `mejoras-chatgpt-fase1` (Commit `6135a55`) | `/home/izaguirre/Descargas/ControlDeGastos_v1.7.0_fase4.apk` |
 | **v2.0.1 (Fase 5 — Fix arranque actualización)** | Rama `mejoras-chatgpt-fase1` / `respaldo-v2.0.1` (Tag `v2.0.1-fase5`) | `/home/izaguirre/Descargas/ControlDeGastos_v2.0.1_fase5.apk` |
 | **v2.1.0 (Fase 6 — Integridad, Cripto v2 y Arquitectura Async)** | Rama `fases-6-7-argon-v2.2` (`versionCode=11`) | `/home/izaguirre/Descargas/ControlDeGastos_v2.1.0.apk` |
-| **v2.2.0 (Fase 7 — Identidad Argon Atomic, WCAG 2.1 y UX)** | Rama `fases-6-7-argon-v2.2` (`versionCode=12`) | `/home/izaguirre/Descargas/ControlDeGastos_v2.2.0.apk` *(también `ControlDeGastos.apk`)* |
+| **v2.2.0 (Fase 7 — Identidad Argon Atomic, WCAG 2.1 y UX)** | Rama `fases-6-7-argon-v2.2` (Tag `v2.2.0-fase7`, `versionCode=12`) | `/home/izaguirre/Descargas/ControlDeGastos_v2.2.0.apk` |
+| **v2.3.0 (Fase 8 — Mascota Idempotente y Animaciones)** | Rama `fases-8-9-10-argon-v3.0` (`versionCode=13`) | `/home/izaguirre/Descargas/ControlDeGastos_v2.3.0.apk` |
+| **v2.4.0 (Fase 9 — Respaldos Nube Optativos SAF `.argonbackup`)** | Rama `fases-8-9-10-argon-v3.0` (`versionCode=14`) | `/home/izaguirre/Descargas/ControlDeGastos_v2.4.0.apk` |
+| **v3.0.0 (Fase 10 — Inteligencia Local, CSV Import, Widget y Bloqueo)** | Rama `fases-8-9-10-argon-v3.0` (Tag `v3.0.0-fase10`, `versionCode=15`) | `/home/izaguirre/Descargas/ControlDeGastos_v3.0.0.apk` *(también `ControlDeGastos.apk`)* |
 
-### Cómo volver a la versión v1.3.0 o v2.0.1 si decides revertir:
+### Cómo volver a una versión anterior (`v2.2.0`, `v2.0.1` o `v1.3.0`):
 ```bash
-git checkout v2.0.1-fase5   # o: git checkout main (v1.3.0)
+git checkout v2.2.0-fase7   # o v2.0.1-fase5 / main (v1.3.0)
 bash build_apk.sh
 ```
-*(Nota: Si instalaste v2.1.0–v2.2.0 en tu teléfono, exporta primero un respaldo `.json` antes de desinstalar e instalar una versión con `versionCode` menor, ya que Android no permite downgrade directo sin reinstalar).*
+*(Nota: Si instalaste v2.3.0–v3.0.0 en tu teléfono, exporta primero un respaldo `.argonbackup` o `.json` antes de desinstalar e instalar una versión con `versionCode` menor, ya que Android no permite downgrade directo sin reinstalar).*
+
+---
+
+## 🧠 Novedades de Fase 10 (`v3.0.0` — Inteligencia Local Avanzada 100% Offline)
+
+1. **Predicción Explicable con Incertidumbre (`LocalIntelligenceEngine`):** proyecta saldo esperado, conservador y optimista a 30 días separando compromisos fijos del gasto variable histórico, mostrando margen $\pm\sigma\sqrt{N}$, supuestos y aclaración explícita de que nunca es puntaje crediticio.
+2. **Detección Local de Suscripciones/Recurrencias y Gastos Pequeños:** identifica cargos repetidos (semanal/quincenal/mensual/anual) con costo mensual/anual y conversión en 1 toque a Fijo Mensual, más resumen neutral de gastos pequeños del mes. Desactivable en **Perfil**.
+3. **Importación CSV con Vista Previa y Deduplicación (`CsvImportUtils`):** soporta el CSV exportado por Argon y CSVs genéricos con vista previa, deduplicación exacta por UUID y probable por firma, desescape OWASP e inserción atómica.
+4. **Widget de Pantalla de Inicio y Bloqueo Local (`ArgonSummaryWidgetProvider`, `AppLockManager`):** widget offline con Patrimonio Neto y acceso `+ Gasto` (enmascara montos si el bloqueo está activo), más bloqueo opcional por huella/rostro/PIN/patrón nativo de Android (API 21+).
+
+---
+
+## ☁️ Novedades de Fase 9 (`v2.4.0` — Respaldos Nube Optativos vía SAF `.argonbackup`)
+
+- Exportación e importación vía **Storage Access Framework** (`ACTION_CREATE_DOCUMENT` / `ACTION_OPEN_DOCUMENT`) hacia Google Drive, OneDrive, Dropbox, Nextcloud o carpetas locales **sin agregar permiso `INTERNET`** a Argon.
+- Exclusivamente cifrado (`AES-256-GCM` + `PBKDF2 v2`, mín. 12 caracteres), extensión `.argonbackup`, **verificación post-escritura obligatoria (read-back + descifrado)** antes de confirmar éxito e historial local acotado a 7 copias confirmadas.
+
+---
+
+## 🐾 Novedades de Fase 8 (`v2.3.0` — Mascota Financiera Idempotente)
+
+- Eventos de recompensa idempotentes con clave única `(tipo, período, entidad)` en tabla `pet_reward_events` (`DATABASE_VERSION = 7`) y transacción conjunta atómica (`commitPetRewardEventAtomic`) resistente a duplicados, restauraciones y cambios de zona horaria.
+- Animaciones vectoriales diferenciadas (`idle`, `feed`, `level_up` con aura/chispas) respetando movimiento reducido, y opción **Mostrar mascota financiera** en **Perfil** conservando intactos XP, raciones y especie.
 
 ---
 
@@ -156,7 +182,7 @@ cp signing.properties.example signing.properties
 ```
 > Si `signing.properties` o las variables `ARGON_*` no están configuradas, `build_apk.sh` genera automáticamente un APK `DEBUG` claramente etiquetado (`ControlDeGastos_v<ver>_DEBUG.apk`) que **no reemplaza** instalaciones firmadas con el certificado release original.
 
-### 2. Ejecutar todas las pruebas unitarias y benchmark sintético (Fases 1–7):
+### 2. Ejecutar todas las pruebas unitarias y benchmark sintético (Fases 1–10):
 ```bash
 bash run_tests.sh
 ```
@@ -168,8 +194,6 @@ bash build_apk.sh
 
 ---
 
-## 🗺️ Hoja de Ruta Futura (Documentada — NO implementada todavía)
+## 🗺️ Nota sobre Opcional Futuro (Fase 9 — Iteración 2)
 
-- **Fase 8 (`v2.3.0` futura) — Evolución de Mascota Financiera:** eventos de recompensa idempotentes con clave única por tipo/período/entidad, animaciones locales adicionales (`idle`, `alimentar`, `subir nivel`) y opción para desactivar la mascota sin perder historial ni penalizar gastos.
-- **Fase 9 (`v2.4.0` futura) — Respaldos en Nube Optativos:** primero vía Storage Access Framework (`ACTION_CREATE_DOCUMENT`/`ACTION_OPEN_DOCUMENT`, archivos cifrados `.argonbackup`, sin `INTERNET`); luego opción voluntaria con Google Drive API/OAuth en espacio privado y `WorkManager`.
-- **Fase 10 (`v3.0.0` futura) — Inteligencia Local Avanzada:** predicciones explicables de flujo con incertidumbre, detección de suscripciones/recurrencias, resumen de gastos pequeños, widgets, importación CSV con vista previa/deduplicación y bloqueo biométrico opcional 100% offline.
+- **Google Drive API / OAuth directa + WorkManager:** requiere permiso `INTERNET`, configuración OAuth dedicada y migración a Gradle/Play Services. La **Iteración 1 vía SAF (`.argonbackup` cifrado)** implementada en `v2.4.0`–`v3.0.0` ya permite respaldar en carpetas de Google Drive, OneDrive, Dropbox o Nextcloud instalados manteniendo Argon 100% offline.

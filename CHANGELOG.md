@@ -1,5 +1,50 @@
 # Changelog — Control de Gastos Argon
 
+## [3.0.0] — 2026-12-02 (Rama `fases-8-9-10-argon-v3.0`, `versionCode=15`)
+Implementación completa de **Fase 10: Inteligencia Local Avanzada 100% Offline** (Sección 7 de `ARGON_IMPLEMENTACION_IDE.md`):
+
+### 10.1 Predicciones Explicables de Flujo de Caja con Incertidumbre (`LocalIntelligenceEngine`)
+- Combina la proyección confirmada (fijos, recordatorios y tarjetas) con el gasto variable histórico de 30 días (excluyendo `isFixed=1` para evitar doble conteo) para proyectar saldo **esperado**, **conservador** y **optimista** con banda de incertidumbre explícita ($\pm \sigma \sqrt{N}$).
+- Muestra nivel de incertidumbre (alto cuando la muestra variable es limitada o dispersa), supuestos transparentes y aclaración explícita de que nunca representa puntaje crediticio ni asesoría financiera.
+
+### 10.2 Detección de Recurrencias/Suscripciones y Resumen de Gastos Pequeños
+- Detección local de cargos repetidos periódicos (**Semanal**, **Quincenal**, **Mensual**, **Anual**) con estimación de costo mensual/anual, próxima fecha estimada, nivel de confianza (`Alta`/`Media`), detección de si ya existe en Fijos y botón de 1 toque **`+ Registrar como Fijo Mensual`**.
+- Resumen neutral de **gastos pequeños del mes** (cantidad, acumulado, porcentaje del gasto mensual, ticket promedio y top 3 conceptos).
+- Control maestro opt-out en **Perfil** (`swLocalIntelligenceEnabled`) para activar o desactivar las sugerencias de inteligencia local.
+
+### 10.3 Importación CSV con Vista Previa y Deduplicación (`CsvImportUtils`)
+- Parser RFC 4180 UTF-8 (compatible con el CSV exportado por Argon incluyendo BOM y desescape de prefijo anti-fórmulas OWASP `'`, y con CSVs genéricos `fecha,tipo,categoria,concepto,monto`), con vista previa previa a SQLite separando filas válidas, duplicados exactos por UUID, posibles duplicados (checkbox desmarcado por defecto) y filas con errores, importando atómicamente (`DatabaseHelper.importTransactionsAtomic`).
+
+### 10.4 Widget de Pantalla de Inicio y Bloqueo Local Opcional
+- Nuevo widget offline [`ArgonSummaryWidgetProvider`](src/com/controlgastos/argon/ArgonSummaryWidgetProvider.java) (`res/layout/widget_argon_summary.xml`, `res/xml/argon_summary_widget_info.xml`) con Patrimonio Neto, flujo mensual y acceso rápido `+ Gasto`, ocultando automáticamente los montos (`••••••`) cuando el bloqueo local está activo.
+- Bloqueo local opcional [`AppLockManager`](src/com/controlgastos/argon/AppLockManager.java) mediante `KeyguardManager.createConfirmDeviceCredentialIntent` (API 21+: huella, rostro, PIN o patrón del sistema, sin dependencias externas ni internet), configurable desde **Perfil** (`swAppLockEnabled`).
+- Nueva suite `tests/Phase10TestSuite.java`: **35 pruebas exitosas, 0 fallidas** (total acumulado: **428 pruebas unitarias JVM**).
+
+---
+
+## [2.4.0] — 2026-12-02 (Rama `fases-8-9-10-argon-v3.0`, `versionCode=14`)
+Implementación completa de **Fase 9 (Iteración 1): Respaldos en Nube Optativos vía Storage Access Framework (SAF)** (Sección 6 de `ARGON_IMPLEMENTACION_IDE.md`):
+
+- Nueva tarjeta dedicada en **Respaldo y CSV** (`CloudSafBackupPolicy`, `BackupCoordinator`) usando exclusivamente `ACTION_CREATE_DOCUMENT` / `ACTION_OPEN_DOCUMENT` y streams `ContentResolver` (compatible con Google Drive, OneDrive, Dropbox, Nextcloud o carpeta local manteniendo **cero permiso `INTERNET`** en Argon).
+- **Solo respaldos cifrados obligatorios** con extensión sugerida `.argonbackup` (`AES-256-GCM` + `PBKDF2-SHA256 v2`, mínimo 12 caracteres, contraseña nunca guardada; aclaración explícita de que la recuperación depende del usuario).
+- **Verificación post-escritura obligatoria (read-back):** reabre el `Uri` recién escrito, comprueba coincidencia byte-a-byte, presencia del sobre cifrado, ausencia de datos en claro y descifrado íntegro antes de confirmar éxito.
+- Clasificación clara de cancelación del usuario, permisos revocados (`SecurityException`), proveedor sin conexión y falta de espacio; historial local acotado a **7 copias confirmadas** sin borrar archivos ajenos.
+- Nueva suite `tests/Phase9TestSuite.java`: **19 pruebas exitosas, 0 fallidas**.
+- *Nota sobre Iteración 2 (Google Drive API/OAuth directa):* permanece opcional para el futuro porque requiere permiso `INTERNET`, configuración OAuth propia y dependencias Play Services/Gradle fuera del alcance offline actual.
+
+---
+
+## [2.3.0] — 2026-12-02 (Rama `fases-8-9-10-argon-v3.0`, `versionCode=13`)
+Implementación completa de **Fase 8: Evolución de Mascota Financiera Idempotente** (Sección 5 de `ARGON_IMPLEMENTACION_IDE.md`):
+
+- Conserva íntegramente `FinancialPetCore`, especies **Milo / Luna / Nube**, etapas `0 / 60 / 180 / 360 XP`, revisión diaria (`+1`), racha 7 días (`+3`), cierre mensual (`+5`) y alimentación (`+10 XP`) sin reiniciar progreso ni penalizar pausas o gastos esenciales.
+- Nueva tabla aditiva no destructiva `pet_reward_events` (`DATABASE_VERSION = 7`, `schema_version = 7` en respaldos retrocompatible con `v1`–`v6`) con clave única por `(tipo, período, entidad)` y **transacción SQLite conjunta atómica** (`commitPetRewardEventAtomic`) para registrar evento y asignar alimento sin duplicación por reintentos, restauración o saltos de reloj/zona horaria.
+- Lista blanca ética de hábitos (revisión diaria, conciliación en bandeja de revisión y aportes/cumplimiento de metas de ahorro; nunca premia gastar dinero ni ocultar gastos).
+- Animaciones locales ligeras diferenciadas en Canvas vectorial (`idle`, `feed`, `level_up` con aura/chispas doradas) respetando `ANIMATOR_DURATION_SCALE`, y opción **Mostrar mascota financiera** (`swPetEnabled` en **Perfil**) para ocultar la mascota conservando 100% de XP, raciones y especie.
+- Nueva suite `tests/Phase8TestSuite.java`: **35 pruebas exitosas, 0 fallidas**.
+
+---
+
 ## [2.2.0] — 2026-12-02 (Rama `fases-6-7-argon-v2.2`, `versionCode=12`)
 Implementación completa de **Fase 7: Identidad Visual Argon, Icono Argon Atomic y Experiencia/Accesibilidad** (Sección 4 de `ARGON_IMPLEMENTACION_IDE.md`):
 
@@ -218,18 +263,6 @@ Implementación completa de **Fase 1: Estabilidad y Seguridad de Datos** (puntos
 
 ---
 
-## Hoja de Ruta Planificada (NO implementada todavía)
+## Nota sobre Opcional Futuro (Fase 9 — Iteración 2)
 
-Documentada según `ARGON_IMPLEMENTACION_IDE.md` (Secciones 5–7) para futuras iteraciones aprobadas:
-
-### Fase 8 — Evolución de Mascota Financiera (`v2.3.0` futura)
-- Conservar motor existente `FinancialPetCore` y especies Milo, Luna y Nube sin reiniciar XP/alimento ni penalizar gastos/pausas.
-- Eventos de recompensa idempotentes con clave única por tipo/período/entidad y transacción conjunta.
-- Animaciones locales ligeras adicionales (`idle`, `alimentar`, `subir nivel`) y opción explícita para desactivar la mascota.
-
-### Fase 9 — Respaldos en Nube Optativos (`v2.4.0` futura)
-- **Iteración 1 (offline sin `INTERNET`):** Storage Access Framework (`ACTION_CREATE_DOCUMENT` / `ACTION_OPEN_DOCUMENT`) sobre proveedores instalados usando únicamente respaldos cifrados `.argonbackup` y confirmación de lectura previa.
-- **Iteración 2 (opcional con consentimiento explícito):** Google Drive API/OAuth en espacio privado de la app, `WorkManager` con política Wi-Fi y retención de 7 copias cifradas; sin guardar contraseñas en claro ni sincronización multi-dispositivo automática.
-
-### Fase 10 — Inteligencia Local Avanzada (`v3.0.0` futura)
-- Predicciones explicables de flujo de caja con incertidumbre visible, detección de recurrencias y suscripciones, resumen de gastos hormiga, widgets, calendario financiero ampliado, importación CSV con vista previa/deduplicación y bloqueo biométrico opcional 100% local.
+- **Google Drive API / OAuth directa + WorkManager:** requiere aprobar permiso `INTERNET`, configurar proyecto OAuth de Google Cloud y migrar el build a Gradle/Play Services. Mientras tanto, la **Iteración 1 (SAF `.argonbackup` cifrado)** implementada en `v2.4.0`–`v3.0.0` ya permite guardar y recuperar respaldos cifrados desde Google Drive, OneDrive, Dropbox o Nextcloud instalados manteniendo Argon 100% offline.

@@ -3417,6 +3417,49 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         db.insertWithOnConflict(TABLE_PET_EVENTS, null, cv, SQLiteDatabase.CONFLICT_IGNORE);
     }
 
+    // -------------------- PHASE 10: LOCAL INTELLIGENCE, APP LOCK & ATOMIC CSV IMPORT --------------------
+
+    public boolean isLocalIntelligenceEnabled() {
+        return !"0".equals(getSetting(com.controlgastos.argon.domain.LocalIntelligenceEngine.SETTING_INTELLIGENCE_ENABLED, "1"));
+    }
+
+    public void setLocalIntelligenceEnabled(boolean enabled) {
+        setSetting(com.controlgastos.argon.domain.LocalIntelligenceEngine.SETTING_INTELLIGENCE_ENABLED, enabled ? "1" : "0");
+    }
+
+    public boolean isAppLockEnabled() {
+        return "1".equals(getSetting(AppLockManager.SETTING_APP_LOCK_ENABLED, "0"));
+    }
+
+    public void setAppLockEnabled(boolean enabled) {
+        setSetting(AppLockManager.SETTING_APP_LOCK_ENABLED, enabled ? "1" : "0");
+    }
+
+    /**
+     * Imports validated CSV transactions atomically in a single SQLite transaction,
+     * skipping any exact UUID collision so repeated imports never corrupt balances.
+     */
+    public int importTransactionsAtomic(List<Transaction> transactions) {
+        if (transactions == null || transactions.isEmpty()) return 0;
+        Set<String> existingUuids = getAllTransactionUuids();
+        SQLiteDatabase db = this.getWritableDatabase();
+        int inserted = 0;
+        db.beginTransaction();
+        try {
+            for (Transaction t : transactions) {
+                if (t == null) continue;
+                if (t.uuid != null && existingUuids.contains(t.uuid)) continue;
+                insertTransactionInTx(db, t);
+                if (t.uuid != null) existingUuids.add(t.uuid);
+                inserted++;
+            }
+            db.setTransactionSuccessful();
+            return inserted;
+        } finally {
+            db.endTransaction();
+        }
+    }
+
     // -------------------- HELPER DATES --------------------
 
     public static String getCurrentDateTime() {
